@@ -67,6 +67,7 @@ import {
 } from "@/lib/studio-3d-materials";
 import { STUDIO_BRAND, STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
 import { PresetLibrary } from "@/components/studio-3d-presets";
+import { AxisGizmo, type AxisDir } from "@/components/studio-3d-gizmo";
 import { useAuth } from "@/hooks/use-auth";
 import {
   deleteStudioPreset,
@@ -893,6 +894,9 @@ export function Studio3DUtility() {
   const [autoRotate, setAutoRotate] = useState(false);
   const [lite, setLite] = useState(false);
   const [tab, setTab] = useState<TabId>("model");
+  const [showGrid, setShowGrid] = useState(true);
+  const [showAxes, setShowAxes] = useState(true);
+  const showGridRef = useRef(true);
   const [matTab, setMatTab] = useState<"water" | "body" | "cap" | "label">("water");
   const [frameScale, setFrameScale] = useState(0.8); // cạnh khung vuông / cạnh ngắn của khung nhìn
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
@@ -966,6 +970,16 @@ export function Studio3DUtility() {
       col.set(hex);
       v.scene.background = col;
       v.renderer.setClearColor(col, 1);
+    }
+    // sàn lưới: cùng màu nền, nét lưới đậm hoặc nhạt theo độ sáng nền; ẩn khi nền trong suốt
+    const g = v.grid;
+    if (g) {
+      if (!transparent && /^#[0-9a-fA-F]{6}$/.test(hex)) {
+        const lum = (parseInt(hex.slice(1, 3), 16) * 0.299 + parseInt(hex.slice(3, 5), 16) * 0.587 + parseInt(hex.slice(5, 7), 16) * 0.114) / 255;
+        g.material.uniforms.uBg?.value.set(hex);
+        g.material.uniforms.uInk?.value.set(lum > 0.5 ? "#000000" : "#ffffff");
+      }
+      g.visible = showGridRef.current && !transparent;
     }
   }, []);
 
@@ -1636,6 +1650,26 @@ export function Studio3DUtility() {
     applyBackground(bgHex, on);
   };
 
+  const changeGrid = (on: boolean) => {
+    setShowGrid(on);
+    showGridRef.current = on;
+    if (viewerRef.current?.grid) viewerRef.current.grid.visible = on && !bgTransparent;
+  };
+
+  /** Bấm một trục trên gizmo: camera chuyển sang nhìn theo trục đó. */
+  const goAxis = useCallback((dir: AxisDir) => {
+    const v = viewerRef.current;
+    if (!v) return;
+    const t = v.controls.target;
+    const p = v.camera.position;
+    const d = Math.hypot(p.x - t.x, p.y - t.y, p.z - t.z) || 1;
+    const dz = Math.abs(dir[1]) > 0.99 ? 0.001 : 0;
+    const len = Math.hypot(dir[0], dir[1], dir[2] + dz);
+    stopFlyRef.current?.();
+    stopFlyRef.current = flyTo(v, { pos: [t.x + (dir[0] / len) * d, t.y + (dir[1] / len) * d, t.z + ((dir[2] + dz) / len) * d], target: [t.x, t.y, t.z] });
+  }, []);
+  const getViewer = useCallback(() => viewerRef.current, []);
+
   const changeLite = (on: boolean) => {
     setLite(on);
     viewerRef.current?.setQuality?.(on ? "light" : "high");
@@ -1732,6 +1766,8 @@ export function Studio3DUtility() {
     const col = bgColorRef.current;
     if (!v || !host || !col) return;
     setExporting(mode);
+    const gridWas = v.grid?.visible ?? false;
+    if (v.grid) v.grid.visible = false;
     if (storeRef.current) setLabelHighlight(storeRef.current, labelIdsRef.current, false);
     hoverRef.current = false;
     setHoverLabel(false);
@@ -1764,6 +1800,7 @@ export function Studio3DUtility() {
             : "Không xuất được ảnh. Hãy thử kích thước nhỏ hơn.",
       );
     } finally {
+      if (v.grid) v.grid.visible = gridWas;
       setExporting(null);
     }
   };
@@ -2060,6 +2097,12 @@ export function Studio3DUtility() {
           </button>
         </div>
 
+        {ready && showAxes && (
+          <div className="absolute right-3 top-16 z-10">
+            <AxisGizmo getViewer={getViewer} onPick={goAxis} />
+          </div>
+        )}
+
         {/* ===== Thanh dọc bên trái: góc nhìn · tự xoay · đặt lại góc nhìn ===== */}
         <div
           role="toolbar"
@@ -2218,6 +2261,10 @@ export function Studio3DUtility() {
                   <ColorPick value={bgHex} label="Màu khác" onChange={changeBg} />
                 </div>
                 <Check label="Trong suốt" checked={bgTransparent} onChange={changeTransparent} />
+              </Block>
+              <Block title="Hiển thị">
+                <Check label="Lưới sàn" checked={showGrid} disabled={bgTransparent} onChange={changeGrid} />
+                <Check label="Trục XYZ" checked={showAxes} onChange={setShowAxes} />
               </Block>
               <Block title="Khung">
                 <Slider label="Cỡ khung" value={frameScale} min={0.4} max={1} step={0.01} display={`${Math.round(frameScale * 100)}%`} onChange={setFrameScale} />

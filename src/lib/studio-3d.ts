@@ -85,6 +85,8 @@ export type Viewer = {
   };
   controls: { autoRotate: boolean; target: Vec; update(): void };
   root: Obj;
+  /** Sàn lưới (có từ bản viewer.js mới). Ẩn khi xuất ảnh. */
+  grid?: { visible: boolean; material: { uniforms: Record<string, { value: { set(v: string | number): unknown } }> } };
   /** "high" = siêu lấy mẫu (mặc định), "light" = nhẹ cho máy yếu. Có từ bản viewer.js mới. */
   setQuality?(q: "high" | "light"): void;
   dispose(): void;
