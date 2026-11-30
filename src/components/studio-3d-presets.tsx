@@ -45,7 +45,7 @@ function tileBackground(p: StudioPreset): string {
 }
 
 const smallBtn =
-  "grid h-6 w-6 place-items-center rounded-md bg-white/90 text-[13px] leading-none text-slate-600 shadow-sm ring-1 ring-black/5 transition hover:bg-white disabled:opacity-40";
+  "grid h-5 w-5 place-items-center rounded-md bg-white/90 text-[11px] leading-none text-slate-600 shadow-sm ring-1 ring-black/5 transition hover:bg-white disabled:opacity-40";
 
 function Tile({
   p,
@@ -68,15 +68,15 @@ function Tile({
     <li className="group relative min-w-0">
       <button type="button" onClick={onApply} aria-pressed={active} className="block w-full text-left" title={p.name}>
         <span
-          className={`block aspect-[4/3] w-full rounded-xl border transition ${
+          className={`block aspect-square w-full rounded-lg border transition ${
             active ? "border-slate-900 ring-2 ring-slate-900/20" : "border-slate-200 group-hover:border-slate-400"
           }`}
           style={{ background: tileBackground(p) }}
         />
-        <span className={`mt-1 block truncate px-0.5 text-[12px] ${active ? "font-semibold text-slate-950" : "font-medium text-slate-600"}`}>{p.name}</span>
+        <span className={`mt-1 block truncate text-center text-[11px] leading-tight ${active ? "font-semibold text-slate-950" : "font-medium text-slate-600"}`}>{p.name}</span>
       </button>
       {isAdmin && (
-        <span className="absolute right-1 top-1 flex gap-1 opacity-100 lg:opacity-0 lg:transition lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
+        <span className="absolute right-0.5 top-0.5 flex gap-0.5 opacity-100 lg:opacity-0 lg:transition lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
           <button type="button" disabled={busy} onClick={onRename} title="Đổi tên" aria-label={`Đổi tên ${p.name}`} className={smallBtn}>
             ✎
           </button>
@@ -135,12 +135,11 @@ export function PresetLibrary(props: Props) {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <div
-        role="radiogroup"
-        aria-label="Nhóm vật liệu"
-        className="m-3 mb-0 grid shrink-0 rounded-lg bg-slate-100 p-0.5"
-        style={{ gridTemplateColumns: `repeat(${cats.length}, minmax(0, 1fr))` }}
-      >
+      <div className="flex shrink-0 items-center justify-between px-3 pb-2 pt-3">
+        <h2 className="text-sm font-semibold tracking-tight text-slate-900">Thư viện vật liệu</h2>
+        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-500">{list.length}</span>
+      </div>
+      <div role="radiogroup" aria-label="Nhóm vật liệu" className="grid shrink-0 grid-cols-2 gap-1 px-3">
         {cats.map((c) => (
           <button
             key={c.id}
@@ -148,8 +147,8 @@ export function PresetLibrary(props: Props) {
             role="radio"
             aria-checked={cur.id === c.id}
             onClick={() => onCategory(c.id)}
-            className={`truncate rounded-md px-1 py-1.5 text-xs font-medium transition ${
-              cur.id === c.id ? "bg-white text-slate-950 shadow-sm" : "text-slate-500 hover:text-slate-900"
+            className={`h-8 whitespace-nowrap rounded-lg border px-2 text-xs font-medium transition ${
+              cur.id === c.id ? "border-slate-900 bg-slate-900 text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-950"
             }`}
           >
             {c.label}
@@ -157,7 +156,7 @@ export function PresetLibrary(props: Props) {
         ))}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3 [scrollbar-width:thin]">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-2.5 [scrollbar-width:thin]">
         {status === "loading" && <div className="mx-auto mt-6 h-1 w-16 animate-pulse rounded-full bg-slate-200" aria-label="Đang tải" />}
         {status === "error" && (
           <button type="button" onClick={props.onRetry} className="mx-auto mt-4 block rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-900">
@@ -166,7 +165,7 @@ export function PresetLibrary(props: Props) {
         )}
         {status === "ready" && list.length === 0 && <p className="mt-6 text-center text-xs text-slate-300">—</p>}
         {list.length > 0 && (
-          <ul className="grid grid-cols-2 gap-x-2.5 gap-y-3" aria-label={cur.label}>
+          <ul className="grid grid-cols-3 gap-x-2 gap-y-2.5" aria-label={cur.label}>
             {list.map((p) => (
               <Tile
                 key={p.id}

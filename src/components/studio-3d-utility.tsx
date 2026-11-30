@@ -1777,44 +1777,16 @@ export function Studio3DUtility() {
   );
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+1px)] z-10 flex flex-col bg-slate-100 text-slate-900 lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)_19rem] lg:grid-rows-[auto_minmax(0,1fr)]">
+    <div className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+1px)] z-10 flex flex-col bg-slate-100 text-slate-900 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)_19.5rem] lg:grid-rows-[auto_minmax(0,1fr)]">
       {/* ===== Thanh trên cùng: thoát · góc nhìn · xoay · đặt lại · xuất ===== */}
-      <header className="flex h-11 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-2 lg:col-span-3">
+      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-slate-200 bg-white px-2.5 lg:col-span-3">
         <Link href="/utilities" title="Thoát" aria-label="Thoát 3D Studio" className={iconBtn}>
           <ChevronLeftIcon className="h-5 w-5" />
         </Link>
-        <span className="hidden px-1 text-[13px] font-semibold text-slate-900 sm:block">{STUDIO_BRAND.title}</span>
+        <span className="px-1 text-sm font-semibold tracking-tight text-slate-900">{STUDIO_BRAND.title}</span>
 
-        <div className="mx-auto flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <div role="group" aria-label="Góc nhìn" className="flex shrink-0 rounded-lg bg-slate-100 p-0.5">
-            {VIEWS.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                disabled={!ready}
-                onClick={() => goView(v.id)}
-                className="rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-white hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {v.label}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            disabled={!ready}
-            onClick={toggleRotate}
-            aria-pressed={autoRotate}
-            title="Tự xoay"
-            aria-label="Tự xoay"
-            className={`${iconBtn} ${autoRotate ? "bg-slate-900 text-white hover:bg-slate-700 hover:text-white" : ""}`}
-          >
-            <RotateIcon className="h-[18px] w-[18px]" />
-          </button>
-          <button type="button" disabled={!ready} onClick={resetView} title="Đặt lại góc nhìn" aria-label="Đặt lại góc nhìn" className={iconBtn}>
-            <FocusIcon className="h-[18px] w-[18px]" />
-          </button>
-        </div>
-
+        <span className="mx-auto hidden max-w-[40%] truncate text-xs text-slate-400 md:block">{active?.name}</span>
+        <span className="mx-auto md:hidden" />
         <button type="button" disabled={!ready} onClick={resetAll} title="Đặt lại tất cả" aria-label="Đặt lại tất cả" className={iconBtn}>
           <RefreshIcon className="h-[18px] w-[18px]" />
         </button>
@@ -1827,7 +1799,7 @@ export function Studio3DUtility() {
           type="button"
           disabled={!ready || exporting !== null}
           onClick={() => void doExport("save")}
-          className="ml-1 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-black px-3 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+          className="ml-1 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-black px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300"
         >
           <DownloadIcon className="h-4 w-4" />
           {exporting === "save" ? "Đang xuất…" : "Xuất PNG"}
@@ -1855,6 +1827,41 @@ export function Studio3DUtility() {
               : undefined
         }
       >
+        {/* ===== Thanh dọc bên trái: góc nhìn · tự xoay · đặt lại góc nhìn ===== */}
+        <div
+          role="toolbar"
+          aria-label="Góc nhìn"
+          aria-orientation="vertical"
+          className="absolute left-3 top-1/2 z-10 flex -translate-y-1/2 flex-col items-stretch gap-0.5 rounded-2xl border border-slate-200/80 bg-white/90 p-1 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.25)] backdrop-blur"
+        >
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              disabled={!ready}
+              onClick={() => goView(v.id)}
+              className="h-8 w-[3.25rem] rounded-xl text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 active:bg-slate-900 active:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {v.label}
+            </button>
+          ))}
+          <span className="mx-1.5 my-0.5 h-px bg-slate-200" aria-hidden="true" />
+          <button
+            type="button"
+            disabled={!ready}
+            onClick={toggleRotate}
+            aria-pressed={autoRotate}
+            title="Tự xoay"
+            aria-label="Tự xoay"
+            className={`grid h-8 w-[3.25rem] shrink-0 place-items-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 ${autoRotate ? "!bg-slate-900 !text-white" : ""}`}
+          >
+            <RotateIcon className="h-[18px] w-[18px]" />
+          </button>
+          <button type="button" disabled={!ready} onClick={resetView} title="Đặt lại góc nhìn" aria-label="Đặt lại góc nhìn" className="grid h-8 w-[3.25rem] shrink-0 place-items-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40">
+            <FocusIcon className="h-[18px] w-[18px]" />
+          </button>
+        </div>
+
         {/* canvas của viewer được gắn vào đây; React không đặt phần tử con vào div này */}
         <div ref={hostRef} className="absolute inset-0" />
 
@@ -1867,7 +1874,7 @@ export function Studio3DUtility() {
         )}
 
         {ready && (
-          <span className="pointer-events-none absolute bottom-2.5 left-3 select-none text-[11px] tabular-nums text-slate-500/80">
+          <span className="pointer-events-none absolute bottom-2.5 right-3 select-none rounded-md bg-white/70 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-500 backdrop-blur">
             {exportSize} × {exportSize}
           </span>
         )}
@@ -1911,7 +1918,7 @@ export function Studio3DUtility() {
 
       {/* ===== Cột phải: bảng chỉnh (thanh tab biểu tượng, tab đang mở hiện tên) ===== */}
       <section className="flex max-h-[44dvh] min-h-0 flex-col border-t border-slate-200 bg-white lg:max-h-none lg:border-l lg:border-t-0">
-        <nav aria-label="Nhóm chỉnh sửa" className="flex shrink-0 items-center justify-between gap-0.5 overflow-x-auto border-b border-slate-200 p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <nav aria-label="Nhóm chỉnh sửa" className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 p-2 [scrollbar-width:none] lg:grid lg:grid-cols-4 [&::-webkit-scrollbar]:hidden">
           {tabs.map((t) => {
             const on = t.id === cur;
             return (
@@ -1922,18 +1929,19 @@ export function Studio3DUtility() {
                 aria-label={t.label}
                 aria-current={on ? "page" : undefined}
                 onClick={() => setTab(t.id)}
-                className={`flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg text-xs font-medium transition ${
-                  on ? "bg-slate-900 px-2.5 text-white" : "w-9 text-slate-500 hover:bg-slate-100 hover:text-slate-950"
+                className={`flex h-12 min-w-[3.6rem] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[10.5px] font-medium leading-none transition lg:min-w-0 ${
+                  on ? "bg-slate-900 text-white shadow-sm" : "text-slate-500 hover:bg-slate-100 hover:text-slate-950"
                 } ${t.id === "library" ? "lg:hidden" : ""}`}
               >
                 {t.icon}
-                {on && <span>{t.label}</span>}
+                <span className="truncate">{t.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-3.5 [scrollbar-width:thin]">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 [scrollbar-width:thin]">
+          {cur !== "library" && <h2 className="mb-3 text-sm font-semibold tracking-tight text-slate-900">{tabs.find((t) => t.id === cur)?.label}</h2>}
           {cur === "model" && (
             <ul className="space-y-1.5" aria-label="Mẫu chai">
               {STUDIO_MODELS.map((m) => {
@@ -1951,9 +1959,9 @@ export function Studio3DUtility() {
                     >
                       {m.thumb ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={m.thumb} alt="" className="h-11 w-11 shrink-0 rounded-lg bg-slate-100 object-cover" />
+                        <img src={m.thumb} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-slate-100 object-cover" />
                       ) : (
-                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-slate-900 text-white">
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-slate-900 text-white">
                           <CubeIcon className="h-5 w-5" />
                         </span>
                       )}
@@ -1965,7 +1973,7 @@ export function Studio3DUtility() {
             </ul>
           )}
 
-          {ready && cur === "library" && <div className="-m-3.5 h-[calc(44dvh-3.25rem)] lg:hidden">{library}</div>}
+          {ready && cur === "library" && <div className="-m-4 h-[calc(44dvh-4.5rem)] lg:hidden">{library}</div>}
 
           {ready && cur === "color" && (
             <div>
