@@ -2070,7 +2070,7 @@ export function Studio3DUtility() {
         }
       >
         {/* ===== Nổi trên khung 3D (góc trên trái): đặt lại / sao chép / xuất PNG ===== */}
-        <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-white/90 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.25)] backdrop-blur p-1">
+        <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-white/90 backdrop-blur p-1">
           <button type="button" disabled={!ready} onClick={resetAll} title="Đặt lại tất cả" aria-label="Đặt lại tất cả" className={iconBtn}>
             <RefreshIcon className="h-[18px] w-[18px]" />
           </button>
@@ -2091,7 +2091,7 @@ export function Studio3DUtility() {
         </div>
 
         {ready && showAxes && (
-          <div className="absolute right-3 top-16 z-10">
+          <div className="absolute right-3 top-3 z-10">
             <AxisGizmo getViewer={getViewer} onPick={goAxis} />
           </div>
         )}
