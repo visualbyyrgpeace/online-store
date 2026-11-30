@@ -27,7 +27,7 @@ const csp = [
   "media-src 'self' data: blob: https:",
   "frame-src https://www.youtube.com https://www.youtube-nocookie.com", // trình phát nhạc của Giangho Forum
   "font-src 'self' data:",
-  "connect-src 'self' https: wss:",
+  "connect-src 'self' blob: https: wss:", // blob: để 3D Studio đọc file HDRI người dùng chọn từ máy
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

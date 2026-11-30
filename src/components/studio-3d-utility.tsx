@@ -924,27 +924,48 @@ export function Studio3DUtility() {
         const sceneCfg = (cfg.scene ?? {}) as Record<string, unknown>;
 
         const hdri = customHdriRef.current ?? model.hdri;
-        const v = await mount(host, {
-          glb: model.glb,
-          hdri: hdri?.url,
-          hdriType: hdri?.type,
-          config: {
-            ...cfg,
-            scene: {
-              ...sceneCfg,
-              env: hdri ? "hdri" : "product",
-              tone: sceneCfg.tone ?? "Neutral",
-              bgMode: "color",
-              bg: BG_COLORS[0] ?? "#e9e9ec",
-              hdriBg: false,
-              autoRotate: false,
-              exposure: 1,
+        // viewer.js tự quay về ánh sáng studio khi không đọc được HDRI (chỉ ghi console.warn),
+        // nên bắt lại cảnh báo đó để báo cho người dùng thay vì im lặng.
+        const hdriFlag = { failed: false };
+        const origWarn = console.warn;
+        if (hdri) {
+          console.warn = (...args: unknown[]) => {
+            if (typeof args[0] === "string" && args[0].startsWith("HDRI")) hdriFlag.failed = true;
+            origWarn.apply(console, args);
+          };
+        }
+        let v: Viewer;
+        try {
+          v = await mount(host, {
+            glb: model.glb,
+            hdri: hdri?.url,
+            hdriType: hdri?.type,
+            config: {
+              ...cfg,
+              scene: {
+                ...sceneCfg,
+                env: hdri ? "hdri" : "product",
+                tone: sceneCfg.tone ?? "Neutral",
+                bgMode: "color",
+                bg: BG_COLORS[0] ?? "#e9e9ec",
+                hdriBg: false,
+                autoRotate: false,
+                exposure: 1,
+              },
             },
-          },
-        });
+          });
+        } finally {
+          console.warn = origWarn;
+        }
         if (token !== tokenRef.current) {
           disposeModel(v, null);
           return;
+        }
+        if (hdriFlag.failed && customHdriRef.current) {
+          URL.revokeObjectURL(customHdriRef.current.url);
+          customHdriRef.current = null;
+          setHdriName(null);
+          say("Không đọc được file HDRI này nên đang dùng ánh sáng mặc định. Hãy thử file .hdr hoặc .exr bản 2K.");
         }
         viewerRef.current = v;
         bgColorRef.current = v.scene.background;
