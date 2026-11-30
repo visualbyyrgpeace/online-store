@@ -64,7 +64,13 @@ export type Viewer = {
     render(scene: Viewer["scene"], camera: Viewer["camera"]): void;
   };
   scene: { background: Col | null; environment?: { constructor: new (img: unknown) => Tex } | null };
-  camera: { position: Vec; aspect: number; updateProjectionMatrix(): void };
+  camera: {
+    position: Vec;
+    aspect: number;
+    updateProjectionMatrix(): void;
+    setViewOffset?(fullW: number, fullH: number, x: number, y: number, w: number, h: number): void;
+    clearViewOffset?(): void;
+  };
   controls: { autoRotate: boolean; target: Vec; update(): void };
   root: Obj;
   /** "high" = siêu lấy mẫu (mặc định), "light" = nhẹ cho máy yếu. Có từ bản viewer.js mới. */
@@ -464,6 +470,26 @@ export function flyTo(v: Viewer, to: CameraPose, ms = 450): () => void {
 
 export const EXPORT_SIZES = [1080, 2048, 4096] as const;
 
+/** Số lần render cộng dồn khi xuất ảnh: 1 = như cũ, nhiều hơn = cạnh mịn hơn, vệt sáng mềm hơn. */
+export const EXPORT_SAMPLES = [
+  { n: 1, label: "Chuẩn" },
+  { n: 8, label: "Cao" },
+  { n: 16, label: "Siêu cao" },
+] as const;
+
+/** Dãy Halton: rải điểm lệch camera đều đặn trong một pixel. */
+function halton(i: number, base: number): number {
+  let f = 1;
+  let r = 0;
+  let n = i + 1;
+  while (n > 0) {
+    f /= base;
+    r += f * (n % base);
+    n = Math.floor(n / base);
+  }
+  return r;
+}
+
 export function maxRenderSize(v: Viewer): number {
   const gl = v.renderer.getContext();
   const rb = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number;
@@ -482,6 +508,7 @@ export async function renderToBlob(
   transparent: boolean,
   bgColor: Col,
   bgVisible: boolean,
+  samples = 1,
 ): Promise<Blob> {
   const cw = Math.max(10, host.clientWidth);
   const ch = Math.max(10, host.clientHeight);
@@ -503,6 +530,7 @@ export async function renderToBlob(
   const prevRatio = renderer.getPixelRatio();
   const prevBg = scene.background;
   let pending: Promise<Blob | null>;
+  let prevRotate: boolean | null = null;
   try {
     renderer.setPixelRatio(1);
     renderer.setSize(RW, RH, false);
@@ -515,9 +543,32 @@ export async function renderToBlob(
       scene.background = bgColor;
       renderer.setClearColor(bgColor, 1);
     }
-    renderer.render(scene, camera);
-    // Không có preserveDrawingBuffer: phải sao chép khung vẽ ngay trong cùng tác vụ với render.
+    // Cộng dồn nhiều lần render với camera lệch dưới 1 pixel rồi lấy trung bình (khử răng cưa, làm mềm vệt sáng).
+    // Ở cỡ 4096 chỉ cộng dồn tối đa 8 lần để máy yếu không bị treo.
+    const n = Math.max(1, Math.min(samples, longEdge >= 4096 ? 8 : 16));
     let source: HTMLCanvasElement = renderer.domElement;
+    let accumulated = false;
+    if (n > 1 && typeof camera.setViewOffset === "function") {
+      const acc = document.createElement("canvas");
+      acc.width = RW;
+      acc.height = RH;
+      const actx = acc.getContext("2d");
+      if (actx) {
+        prevRotate = v.controls.autoRotate;
+        v.controls.autoRotate = false;
+        for (let i = 0; i < n; i++) {
+          camera.setViewOffset(RW, RH, halton(i, 2) - 0.5, halton(i, 3) - 0.5, RW, RH);
+          renderer.render(scene, camera);
+          // Không có preserveDrawingBuffer: phải chép khung vẽ ngay sau render, trong cùng tác vụ.
+          actx.globalAlpha = 1 / (i + 1);
+          actx.drawImage(renderer.domElement, 0, 0);
+        }
+        actx.globalAlpha = 1;
+        source = acc;
+        accumulated = true;
+      }
+    }
+    if (!accumulated) renderer.render(scene, camera);
     if (ss > 1) {
       const down = document.createElement("canvas");
       down.width = W;
@@ -526,12 +577,14 @@ export async function renderToBlob(
       if (ctx) {
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(renderer.domElement, 0, 0, W, H);
+        ctx.drawImage(source, 0, 0, W, H);
         source = down;
       }
     }
     pending = new Promise<Blob | null>((resolve) => source.toBlob(resolve, "image/png"));
   } finally {
+    camera.clearViewOffset?.();
+    if (prevRotate !== null) v.controls.autoRotate = prevRotate;
     renderer.setPixelRatio(prevRatio);
     renderer.setSize(cw, ch, false);
     camera.aspect = cw / ch;

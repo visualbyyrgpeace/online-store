@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import {
   DEFAULT_ADJUST,
+  EXPORT_SAMPLES,
   EXPORT_SIZES,
   adjustImage,
   applyWater,
@@ -37,6 +38,7 @@ import {
   TUNE_FIELDS,
   TUNE_PRESETS,
   applyLight,
+  applyTune,
   applyTunePreset,
   buildTunes,
   resetTune,
@@ -350,6 +352,11 @@ export function Studio3DUtility() {
   const tokenRef = useRef(0);
   const waterParamsRef = useRef<WaterParams>(DEFAULT_WATER);
   const tunesRef = useRef<TuneEntry[]>([]);
+  const customHdriRef = useRef<{ url: string; type: "exr" | "hdr"; name: string } | null>(null);
+  const hdriInput = useRef<HTMLInputElement>(null);
+  const lastModelIdRef = useRef<string | null>(null);
+  const capKeepRef = useRef<string | null>(null); // màu nắp người dùng đã chọn (giữ khi nạp lại)
+  const waterKeepRef = useRef<{ touched: boolean; density: number }>({ touched: false, density: 0.5 });
   const lightRef = useRef<LightState | null>(null); // null = người dùng chưa đổi
   const lightBaseRef = useRef<LightState>({ gain: 1, rotate: 0, tone: "Neutral" });
   const labelIdsRef = useRef<number[]>([]);
@@ -362,6 +369,7 @@ export function Studio3DUtility() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [hdriName, setHdriName] = useState<string | null>(null);
   const [tunes, setTunes] = useState<TuneInfo[]>([]);
   const [light, setLight] = useState<LightState>({ gain: 1, rotate: 0, tone: "Neutral" });
   const [hasWater, setHasWater] = useState(false);
@@ -385,6 +393,7 @@ export function Studio3DUtility() {
   const [lite, setLite] = useState(false);
 
   const [exportSize, setExportSize] = useState<number>(2048);
+  const [exportSamples, setExportSamples] = useState<number>(8);
   const [exportTransparent, setExportTransparent] = useState(false);
   const [exporting, setExporting] = useState<"save" | "copy" | null>(null);
   const [sizeLimit, setSizeLimit] = useState(Infinity);
@@ -437,6 +446,17 @@ export function Studio3DUtility() {
       setModelId(model.id);
       setError(null);
       setPhase("loading");
+      // nạp lại cùng một mẫu (ví dụ đổi HDRI): giữ các chỉnh vật liệu, màu nước, màu nắp đã làm
+      const same = lastModelIdRef.current === model.id;
+      const keepTunes = same
+        ? tunesRef.current.map((e) => ({ id: e.id, baseKind: e.baseKind, kind: e.kind, params: { ...e.params }, df: e.densityFactor }))
+        : [];
+      const keepCap = same ? capKeepRef.current : null;
+      const keepWater = same ? { ...waterKeepRef.current } : { touched: false, density: 0.5 };
+      if (!same) {
+        capKeepRef.current = null;
+        waterKeepRef.current = { touched: false, density: 0.5 };
+      }
       teardown();
       try {
         if (!webglAvailable()) {
@@ -456,15 +476,16 @@ export function Studio3DUtility() {
         waterParamsRef.current = waterParamsFrom(cfg);
         const sceneCfg = (cfg.scene ?? {}) as Record<string, unknown>;
 
+        const hdri = customHdriRef.current ?? model.hdri;
         const v = await mount(host, {
           glb: model.glb,
-          hdri: model.hdri?.url,
-          hdriType: model.hdri?.type,
+          hdri: hdri?.url,
+          hdriType: hdri?.type,
           config: {
             ...cfg,
             scene: {
               ...sceneCfg,
-              env: model.hdri ? "hdri" : "product",
+              env: hdri ? "hdri" : "product",
               tone: sceneCfg.tone ?? "Neutral",
               bgMode: "color",
               bg: BG_COLORS[0] ?? "#e9e9ec",
@@ -486,6 +507,14 @@ export function Studio3DUtility() {
         const { store } = collectParts(v.root);
         storeRef.current = store;
         tunesRef.current = buildTunes(v, store, cfg);
+        for (const k of keepTunes) {
+          const e = tunesRef.current.find((t) => t.id === k.id && t.baseKind === k.baseKind);
+          if (!e) continue;
+          e.kind = k.kind;
+          e.params = k.params;
+          e.densityFactor = k.df;
+          applyTune(e);
+        }
         setTunes(tunesRef.current.map(tuneInfo));
         const waterMat = store.mats.find((m) => m.userData?.rvKind === "water");
         labelIdsRef.current = findPartIds(store, model.labelMesh, /label|nhan|sleeve/);
@@ -500,6 +529,16 @@ export function Studio3DUtility() {
         const capMat = store.mats[capIdsRef.current[0] ?? -1];
         setCapHex(capMat?.color ? `#${capMat.color.getHexString()}` : "#111827");
         setCapTouched(false);
+        if (keepWater.touched) {
+          setWaterDensity(keepWater.density);
+          setWaterTouched(true);
+        }
+        if (keepCap) {
+          for (const id of capIdsRef.current) setPartColor(store, id, keepCap);
+          setCapHex(keepCap);
+          setCapTouched(true);
+        }
+        lastModelIdRef.current = model.id;
 
         // giữ nguyên nền / độ sáng / tự xoay đã chọn, và nhãn người dùng đã tải
         const s = settings.current;
@@ -563,6 +602,7 @@ export function Studio3DUtility() {
     setWaterHex(hex);
     setWaterDensity(density);
     setWaterTouched(true);
+    waterKeepRef.current = { touched: true, density };
     const water = tunesRef.current.find((t) => t.kind === "water");
     if (water) {
       // đi qua bảng chỉnh sâu để màu nhanh và các thông số tinh chỉnh luôn khớp nhau
@@ -608,6 +648,7 @@ export function Studio3DUtility() {
       if (e.kind === "water") {
         setWaterDensity(0.5);
         setWaterTouched(false);
+        waterKeepRef.current = { touched: false, density: 0.5 };
         setWaterHex(`#${e.mat.attenuationColor.getHexString()}`);
       }
     });
@@ -617,6 +658,7 @@ export function Studio3DUtility() {
   const changeCap = (hex: string) => {
     setCapHex(hex);
     setCapTouched(true);
+    capKeepRef.current = hex;
     const store = storeRef.current;
     if (store) for (const id of capIdsRef.current) setPartColor(store, id, hex);
   };
@@ -729,6 +771,33 @@ export function Studio3DUtility() {
     if (viewerRef.current) viewerRef.current.renderer.toneMappingExposure = value;
   };
 
+  /* ----- HDRI từ máy ----- */
+
+  const pickHdri = (file: File | null) => {
+    const model = STUDIO_MODELS.find((m) => m.id === modelId);
+    if (!model) return;
+    const prev = customHdriRef.current;
+    if (file) {
+      const lower = file.name.toLowerCase();
+      const type = lower.endsWith(".exr") ? "exr" : lower.endsWith(".hdr") ? "hdr" : null;
+      if (!type) {
+        say("Chỉ nhận file .hdr hoặc .exr.");
+        return;
+      }
+      if (file.size > 100 * 1024 * 1024) {
+        say("File HDRI quá nặng (trên 100 MB). Hãy dùng bản 2K hoặc 4K.");
+        return;
+      }
+      customHdriRef.current = { url: URL.createObjectURL(file), type, name: file.name };
+      setHdriName(file.name);
+    } else {
+      customHdriRef.current = null;
+      setHdriName(null);
+    }
+    if (prev) URL.revokeObjectURL(prev.url);
+    void loadModel(model);
+  };
+
   /* ----- đặt lại tất cả ----- */
 
   const resetAll = () => {
@@ -748,6 +817,8 @@ export function Studio3DUtility() {
     const capMat = store.mats[capIdsRef.current[0] ?? -1];
     setCapHex(capMat?.color ? `#${capMat.color.getHexString()}` : "#111827");
     setCapTouched(false);
+    capKeepRef.current = null;
+    waterKeepRef.current = { touched: false, density: 0.5 };
     const defaultBg = BG_COLORS[0] ?? "#e9e9ec";
     setBgHex(defaultBg);
     setBgTransparent(false);
@@ -774,7 +845,7 @@ export function Studio3DUtility() {
     try {
       // Cho trình duyệt kịp vẽ trạng thái "đang xuất" trước khi tác vụ nặng bắt đầu.
       await new Promise((r) => requestAnimationFrame(() => r(null)));
-      const blob = await renderToBlob(v, host, exportSize, exportTransparent || bgTransparent, col, !bgTransparent);
+      const blob = await renderToBlob(v, host, exportSize, exportTransparent || bgTransparent, col, !bgTransparent, exportSamples);
       if (mode === "copy") {
         await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
         say("Đã sao chép ảnh vào bộ nhớ tạm.");
@@ -1074,6 +1145,33 @@ export function Studio3DUtility() {
                     ))}
                   </div>
                 </div>
+                <div className="space-y-2 border-t border-slate-100 pt-3">
+                  <p className="text-xs font-medium text-slate-600">Ánh sáng HDRI (phản chiếu như ảnh chụp thật)</p>
+                  <input
+                    ref={hdriInput}
+                    type="file"
+                    accept=".hdr,.exr"
+                    className="sr-only"
+                    tabIndex={-1}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) pickHdri(f);
+                    }}
+                  />
+                  <button type="button" onClick={() => hdriInput.current?.click()} className={`${btn} w-full`}>
+                    {hdriName ? "Đổi file HDRI" : "Chọn file HDRI (.hdr / .exr)"}
+                  </button>
+                  {hdriName && (
+                    <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                      <span className="truncate">{hdriName}</span>
+                      <button type="button" onClick={() => pickHdri(null)} className="shrink-0 font-medium text-slate-900 underline">
+                        Bỏ
+                      </button>
+                    </div>
+                  )}
+                  <p className="text-xs leading-5 text-slate-400">Nên dùng file 2K đến 4K (vài MB). Chọn xong, chai sẽ nạp lại một lần và giữ các chỉnh bạn đã làm.</p>
+                </div>
               </Section>
 
               <Section title="Tải ảnh về">
@@ -1099,6 +1197,26 @@ export function Studio3DUtility() {
                   })}
                 </div>
                 <p className="-mt-2 text-xs text-slate-400">Số pixel của cạnh dài nhất.</p>
+                <div>
+                  <p className="mb-1.5 text-xs font-medium text-slate-600">Độ mịn ảnh (render cộng dồn)</p>
+                  <div role="radiogroup" aria-label="Độ mịn ảnh" className="grid grid-cols-3 rounded-2xl bg-slate-100 p-1">
+                    {EXPORT_SAMPLES.map((q) => (
+                      <button
+                        key={q.n}
+                        type="button"
+                        role="radio"
+                        aria-checked={exportSamples === q.n}
+                        onClick={() => setExportSamples(q.n)}
+                        className={`rounded-xl px-2 py-2 text-sm font-medium transition ${
+                          exportSamples === q.n ? "bg-white text-slate-950 shadow-sm" : "text-slate-500 hover:text-slate-900"
+                        }`}
+                      >
+                        {q.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-xs text-slate-400">Càng cao, cạnh chai càng mịn nhưng xuất càng lâu. Cỡ 4096 tối đa 8 lần.</p>
+                </div>
                 <label className="flex items-center gap-2.5 text-sm text-slate-700">
                   <input type="checkbox" checked={exportTransparent || bgTransparent} disabled={bgTransparent} onChange={(e) => setExportTransparent(e.target.checked)} className="h-4 w-4 accent-black" />
                   Xuất nền trong suốt
