@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   DEFAULT_ADJUST,
   EXPORT_SAMPLES,
@@ -81,6 +81,341 @@ const btn =
   "inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-800 transition hover:border-slate-900 disabled:cursor-not-allowed disabled:opacity-50";
 const btnPrimary =
   "inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-black px-4 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300";
+
+/* ===== KHUNG CĂN ẢNH NHÃN (gộp từ studio-3d-label-placer) ===== */
+/**
+ * KHUNG CĂN ẢNH NHÃN (UV) của 3D Studio.
+ *
+ * Khung trắng ở giữa = toàn bộ vùng UV của nhãn chai (đúng tỉ lệ). Ảnh thiết kế nằm trong một
+ * hộp chọn có 8 điểm kéo: kéo thân để di chuyển, kéo điểm để phóng to / thu nhỏ, có thể kéo lệch
+ * ra ngoài khung (phần ngoài khung hiện mờ và sẽ bị cắt). Toạ độ tính theo % của khung UV, giống
+ * các ô X / Y / Chiều rộng / Chiều cao bên dưới.
+ */
+type LabelRect = { x: number; y: number; w: number; h: number };
+type Handle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+
+const MARGIN = 0.2; // vùng xám quanh khung, tính theo cạnh khung (mỗi phía)
+const MIN = 2; // kích thước nhỏ nhất (% khung)
+const MAX = 1000;
+const SNAP_PX = 6;
+const LABEL_OUT_PX = 3072; // cạnh dài của ảnh nhãn xuất ra làm texture
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const fmtPct = (n: number) => round1(n).toFixed(1).replace(".", ",");
+
+/** Cạnh trong khung: ảnh nằm gọn trong khung, giữ tỉ lệ, căn giữa. */
+function fitRect(frameAspect: number, imgAspect: number, mode: "contain" | "cover" | "stretch"): LabelRect {
+  if (mode === "stretch") return { x: 0, y: 0, w: 100, h: 100 };
+  const wide = imgAspect > frameAspect;
+  const useWidth = mode === "contain" ? wide : !wide;
+  const w = useWidth ? 100 : (100 * imgAspect) / frameAspect;
+  const h = useWidth ? (100 * frameAspect) / imgAspect : 100;
+  return { x: (100 - w) / 2, y: (100 - h) / 2, w, h };
+}
+
+/** Vẽ ảnh vào khung UV theo vị trí đã căn → canvas dùng làm texture của nhãn. */
+function composeLabel(src: HTMLCanvasElement, frameAspect: number, r: LabelRect, bg: string, longSide = LABEL_OUT_PX): HTMLCanvasElement {
+  const W = frameAspect >= 1 ? longSide : Math.round(longSide * frameAspect);
+  const H = frameAspect >= 1 ? Math.round(longSide / frameAspect) : longSide;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext("2d");
+  if (!ctx) return src;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(src, (r.x / 100) * W, (r.y / 100) * H, (r.w / 100) * W, (r.h / 100) * H);
+  return c;
+}
+
+function resize(id: Handle, r0: LabelRect, dx: number, dy: number, keep: boolean): LabelRect {
+  const hasW = id.includes("w");
+  const hasE = id.includes("e");
+  const hasN = id.includes("n");
+  const hasS = id.includes("s");
+  let w = r0.w;
+  let h = r0.h;
+  if (hasE) w = r0.w + dx;
+  if (hasW) w = r0.w - dx;
+  if (hasS) h = r0.h + dy;
+  if (hasN) h = r0.h - dy;
+  w = Math.min(MAX, Math.max(MIN, w));
+  h = Math.min(MAX, Math.max(MIN, h));
+  if (keep) {
+    const r = r0.w / r0.h;
+    const horiz = hasE || hasW;
+    const vert = hasN || hasS;
+    if (horiz && vert) {
+      const s = Math.max(w / r0.w, h / r0.h);
+      w = r0.w * s;
+      h = r0.h * s;
+    } else if (horiz) h = w / r;
+    else w = h * r;
+    if (w < MIN) {
+      w = MIN;
+      h = w / r;
+    }
+    if (h < MIN) {
+      h = MIN;
+      w = h * r;
+    }
+  }
+  const x = hasW ? r0.x + r0.w - w : hasE ? r0.x : r0.x + (r0.w - w) / 2;
+  const y = hasN ? r0.y + r0.h - h : hasS ? r0.y : r0.y + (r0.h - h) / 2;
+  return { x, y, w, h };
+}
+
+const HANDLES: { id: Handle; left: string; top: string; cursor: string }[] = [
+  { id: "nw", left: "0%", top: "0%", cursor: "nwse-resize" },
+  { id: "n", left: "50%", top: "0%", cursor: "ns-resize" },
+  { id: "ne", left: "100%", top: "0%", cursor: "nesw-resize" },
+  { id: "e", left: "100%", top: "50%", cursor: "ew-resize" },
+  { id: "se", left: "100%", top: "100%", cursor: "nwse-resize" },
+  { id: "s", left: "50%", top: "100%", cursor: "ns-resize" },
+  { id: "sw", left: "0%", top: "100%", cursor: "nesw-resize" },
+  { id: "w", left: "0%", top: "50%", cursor: "ew-resize" },
+];
+
+function NumField({ label, value, onCommit, disabled }: { label: string; value: number; onCommit: (n: number) => void; disabled?: boolean }) {
+  const [txt, setTxt] = useState(fmtPct(value));
+  const focus = useRef(false);
+  useEffect(() => {
+    if (!focus.current) setTxt(fmtPct(value));
+  }, [value]);
+  return (
+    <label className="flex w-[84px] flex-col gap-0.5 text-[11px] font-medium uppercase tracking-wide text-slate-500">
+      <span className="truncate">{label}</span>
+      <span className="text-[10px] normal-case text-slate-400">%</span>
+      <input
+        inputMode="decimal"
+        value={txt}
+        disabled={disabled}
+        onFocus={() => (focus.current = true)}
+        onBlur={() => {
+          focus.current = false;
+          setTxt(fmtPct(value));
+        }}
+        onChange={(e) => {
+          setTxt(e.target.value);
+          const n = parseFloat(e.target.value.replace(",", "."));
+          if (Number.isFinite(n)) onCommit(n);
+        }}
+        className="h-10 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-sm font-normal normal-case tracking-normal text-slate-800 outline-none focus:border-slate-900 disabled:opacity-50"
+      />
+    </label>
+  );
+}
+
+const chip =
+  "inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 transition hover:border-slate-900 disabled:cursor-not-allowed disabled:opacity-50";
+
+function LabelPlacer({
+  aspect,
+  src,
+  imgW,
+  imgH,
+  name,
+  rect,
+  onChange,
+  bg,
+  onBg,
+}: {
+  aspect: number; // rộng / cao của khung UV
+  src: string;
+  imgW: number;
+  imgH: number;
+  name: string;
+  rect: LabelRect;
+  onChange: (r: LabelRect) => void;
+  bg: string;
+  onBg: (hex: string) => void;
+}) {
+  const stage = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ mode: "move" | Handle; sx: number; sy: number; r0: LabelRect } | null>(null);
+  const [lock, setLock] = useState(true);
+  const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] });
+
+  const imgAspect = imgW / imgH;
+  const total = 1 + 2 * MARGIN;
+  const inset = (MARGIN / total) * 100; // % của stage
+  const frameSpan = (1 / total) * 100;
+  const toStage = (v: number) => inset + (v / 100) * frameSpan; // % khung → % stage
+  const sizeToStage = (v: number) => (v / 100) * frameSpan;
+  const ratio = useMemo(() => rect.w / rect.h, [rect.w, rect.h]);
+
+  /** Chuyển pixel màn hình sang % khung UV. */
+  const frameDelta = (px: number, py: number) => {
+    const b = stage.current?.getBoundingClientRect();
+    if (!b || !b.width) return { dx: 0, dy: 0, fw: 1 };
+    const fw = b.width / total;
+    const fh = b.height / total;
+    return { dx: (px / fw) * 100, dy: (py / fh) * 100, fw };
+  };
+
+  const begin = (mode: "move" | Handle) => (e: ReactPointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    drag.current = { mode, sx: e.clientX, sy: e.clientY, r0: rect };
+  };
+
+  const snapAxis = (start: number, size: number, thresh: number, guideList: number[]) => {
+    // thử khớp cạnh trái/giữa/phải với 0 / 50 / 100
+    let best = { d: thresh + 1, shift: 0, at: 0 };
+    for (const target of [0, 50, 100]) {
+      for (const pos of [start, start + size / 2, start + size]) {
+        const d = Math.abs(pos - target);
+        if (d < best.d) best = { d, shift: target - pos, at: target };
+      }
+    }
+    if (best.d <= thresh) {
+      guideList.push(best.at);
+      return start + best.shift;
+    }
+    return start;
+  };
+
+  const onMove = (e: ReactPointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const { dx, dy, fw } = frameDelta(e.clientX - d.sx, e.clientY - d.sy);
+    if (d.mode === "move") {
+      const gv: number[] = [];
+      const gh: number[] = [];
+      let x = d.r0.x + dx;
+      let y = d.r0.y + dy;
+      if (!e.altKey) {
+        const th = (SNAP_PX / fw) * 100;
+        x = snapAxis(x, d.r0.w, th, gv);
+        y = snapAxis(y, d.r0.h, th, gh);
+      }
+      setGuides({ v: gv, h: gh });
+      onChange({ ...d.r0, x, y });
+    } else {
+      const keep = e.shiftKey ? !lock : lock;
+      setGuides({ v: [], h: [] });
+      onChange(resize(d.mode, d.r0, dx, dy, keep));
+    }
+  };
+
+  const end = () => {
+    drag.current = null;
+    setGuides({ v: [], h: [] });
+  };
+
+  const onKey = (e: ReactKeyboardEvent) => {
+    const step = e.shiftKey ? 5 : 0.5;
+    const map: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    const m = map[e.key];
+    if (!m) return;
+    e.preventDefault();
+    onChange({ ...rect, x: rect.x + m[0], y: rect.y + m[1] });
+  };
+
+  const setW = (w: number) => {
+    const nw = Math.min(MAX, Math.max(MIN, w));
+    onChange(lock ? { ...rect, w: nw, h: nw / ratio } : { ...rect, w: nw });
+  };
+  const setH = (h: number) => {
+    const nh = Math.min(MAX, Math.max(MIN, h));
+    onChange(lock ? { ...rect, h: nh, w: nh * ratio } : { ...rect, h: nh });
+  };
+
+  const imgStyle = (r: LabelRect, toPct: boolean) =>
+    toPct
+      ? { left: `${toStage(r.x)}%`, top: `${toStage(r.y)}%`, width: `${sizeToStage(r.w)}%`, height: `${sizeToStage(r.h)}%` }
+      : { left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` };
+
+  return (
+    <div>
+      <div
+        ref={stage}
+        onPointerMove={onMove}
+        onPointerUp={end}
+        onPointerCancel={end}
+        style={{ aspectRatio: String(aspect), width: `min(100%, calc(50vh * ${aspect}))` }}
+        className="relative mx-auto touch-none select-none overflow-hidden rounded-lg bg-slate-300/70"
+      >
+        {/* phần ảnh nằm ngoài khung: hiện mờ */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt="" draggable={false} style={{ ...imgStyle(rect, true), opacity: 0.35 }} className="pointer-events-none absolute object-fill" />
+
+        {/* khung UV (cắt ảnh) */}
+        <div
+          className="absolute overflow-hidden shadow-sm ring-1 ring-slate-400"
+          style={{ left: `${inset}%`, top: `${inset}%`, width: `${frameSpan}%`, height: `${frameSpan}%`, background: bg }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src} alt="Ảnh nhãn" draggable={false} style={imgStyle(rect, false)} className="pointer-events-none absolute object-fill" />
+          {guides.v.map((g) => (
+            <div key={`v${g}`} className="pointer-events-none absolute inset-y-0 w-px bg-fuchsia-500" style={{ left: `${g}%` }} />
+          ))}
+          {guides.h.map((g) => (
+            <div key={`h${g}`} className="pointer-events-none absolute inset-x-0 h-px bg-fuchsia-500" style={{ top: `${g}%` }} />
+          ))}
+        </div>
+
+        {/* hộp chọn + 8 điểm kéo */}
+        <div
+          tabIndex={0}
+          role="group"
+          aria-label="Ảnh nhãn: kéo để di chuyển, dùng phím mũi tên để nhích"
+          onPointerDown={begin("move")}
+          onKeyDown={onKey}
+          className="absolute cursor-move border border-blue-500 outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
+          style={imgStyle(rect, true)}
+        >
+          {HANDLES.map((h) => (
+            <span
+              key={h.id}
+              onPointerDown={begin(h.id)}
+              style={{ left: h.left, top: h.top, cursor: h.cursor }}
+              className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 border border-blue-500 bg-white"
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-end gap-2">
+        <label className="flex min-w-[120px] flex-1 flex-col gap-0.5 text-[11px] font-medium uppercase tracking-wide text-slate-500">
+          Tên
+          <span className="text-[10px]">&nbsp;</span>
+          <input readOnly value={name} title={name} className="h-10 w-full truncate rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-sm font-normal normal-case tracking-normal text-slate-700 outline-none" />
+        </label>
+        <NumField label="X" value={rect.x} onCommit={(x) => onChange({ ...rect, x })} />
+        <NumField label="Y" value={rect.y} onCommit={(y) => onChange({ ...rect, y })} />
+        <NumField label="Chiều rộng" value={rect.w} onCommit={setW} />
+        <NumField label="Chiều cao" value={rect.h} onCommit={setH} />
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "contain"))} title="Ảnh nằm gọn trong khung, giữ tỉ lệ">
+          Vừa vặn
+        </button>
+        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "cover"))} title="Ảnh phủ kín khung, giữ tỉ lệ (có thể bị cắt mép)">
+          Điền
+        </button>
+        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "stretch"))} title="Kéo giãn đúng bằng khung (có thể bị méo)">
+          Kéo giãn
+        </button>
+        <label className="ml-1 flex items-center gap-2 text-xs font-medium text-slate-600">
+          <input type="checkbox" checked={lock} onChange={(e) => setLock(e.target.checked)} className="h-4 w-4 accent-black" />
+          Giữ tỉ lệ
+        </label>
+        <label className="ml-auto flex items-center gap-2 text-xs font-medium text-slate-600" title="Màu phần khung không có ảnh">
+          Nền khung
+          <input type="color" value={bg} onChange={(e) => onBg(e.target.value)} className="h-8 w-9 cursor-pointer rounded-lg border border-slate-200 bg-white p-0.5" />
+        </label>
+      </div>
+      <p className="mt-2 text-[11px] leading-snug text-slate-500">
+        Kéo ảnh để di chuyển (tự hít vào mép và giữa khung, giữ Alt để tắt), kéo 8 điểm để đổi cỡ (giữ Shift để đổi chế độ giữ tỉ lệ), phím mũi tên để nhích. Phần ngoài khung sẽ bị cắt.
+      </p>
+    </div>
+  );
+}
+
 
 const WATER_COLORS = [
   { name: "Nước lọc", hex: "#bfe6ff" },
@@ -454,8 +789,16 @@ export function Studio3DUtility() {
   const [hoverLabel, setHoverLabel] = useState(false);
   const [labelDialog, setLabelDialog] = useState(false);
   const [dialogAspect, setDialogAspect] = useState(1.5);
+  const dialogAspectRef = useRef(1.5);
+  useEffect(() => {
+    dialogAspectRef.current = dialogAspect;
+  }, [dialogAspect]);
   const [dialogDrag, setDialogDrag] = useState(false);
   const [pending, setPending] = useState<{ canvas: HTMLCanvasElement; url: string; name: string } | null>(null);
+  const [placement, setPlacement] = useState<LabelRect>({ x: 0, y: 0, w: 100, h: 100 });
+  const [frameBg, setFrameBg] = useState("#ffffff");
+  // Phiên nhãn đang dùng trên chai: giữ ảnh gốc + vị trí để mở lại căn chỉnh tiếp.
+  const labelSession = useRef<{ canvas: HTMLCanvasElement; url: string; name: string; placement: LabelRect; bg: string } | null>(null);
 
   const [bgHex, setBgHex] = useState(BG_COLORS[0] ?? "#e9e9ec");
   const [bgTransparent, setBgTransparent] = useState(false);
@@ -868,30 +1211,35 @@ export function Studio3DUtility() {
     }
   };
 
+  /** Tải ảnh từ panel: mở khung căn chỉnh để đặt ảnh vào đúng vị trí trên nhãn. */
   const loadImage = async (file: File) => {
     if (!labelIdsRef.current.length) return;
-    setImageBusy(true);
-    try {
-      const canvas = await readImage(file);
-      if (canvas) applyLabelCanvas(canvas);
-    } finally {
-      setImageBusy(false);
-    }
+    openLabelDialog();
+    await pickForDialog(file);
   };
 
   /* ----- hộp thoại thay nhãn (mở khi bấm vào nhãn trong khung 3D) ----- */
 
   const clearPending = () => {
     setPending((p) => {
-      if (p) URL.revokeObjectURL(p.url);
+      if (p && p.url !== labelSession.current?.url) URL.revokeObjectURL(p.url);
       return null;
     });
   };
 
   const openLabelDialog = () => {
     const store = storeRef.current;
-    setDialogAspect(store ? (labelAspect(store, labelIdsRef.current) ?? 1.5) : 1.5);
+    const asp = store ? (labelAspect(store, labelIdsRef.current) ?? 1.5) : 1.5;
+    dialogAspectRef.current = asp;
+    setDialogAspect(asp);
     clearPending();
+    const sess = labelSession.current;
+    if (sess) {
+      // mở lại ảnh đang dùng với đúng vị trí đã căn
+      setPending({ canvas: sess.canvas, url: sess.url, name: sess.name });
+      setPlacement(sess.placement);
+      setFrameBg(sess.bg);
+    }
     setLabelDialog(true);
   };
 
@@ -911,9 +1259,10 @@ export function Studio3DUtility() {
       const canvas = await readImage(file);
       if (!canvas) return;
       setPending((p) => {
-        if (p) URL.revokeObjectURL(p.url);
+        if (p && p.url !== labelSession.current?.url) URL.revokeObjectURL(p.url);
         return { canvas, url: URL.createObjectURL(file), name: file.name };
       });
+      setPlacement(fitRect(dialogAspectRef.current, canvas.width / canvas.height, "contain"));
     } finally {
       setImageBusy(false);
     }
@@ -921,7 +1270,11 @@ export function Studio3DUtility() {
 
   const confirmLabelDialog = () => {
     if (!pending) return;
-    if (applyLabelCanvas(pending.canvas)) {
+    const composed = composeLabel(pending.canvas, dialogAspect, placement, frameBg);
+    if (applyLabelCanvas(composed)) {
+      const old = labelSession.current;
+      if (old && old.url !== pending.url) URL.revokeObjectURL(old.url);
+      labelSession.current = { canvas: pending.canvas, url: pending.url, name: pending.name, placement, bg: frameBg };
       say("Đã thay nhãn chai.");
       setTab("label");
       closeLabelDialog();
@@ -940,6 +1293,8 @@ export function Studio3DUtility() {
     if (!store) return;
     for (const id of labelIdsRef.current) restoreImage(store, id);
     labelCanvasRef.current = null;
+    if (labelSession.current) URL.revokeObjectURL(labelSession.current.url);
+    labelSession.current = null;
     setLabelOn(false);
     setAdjust(DEFAULT_ADJUST);
   };
@@ -1039,6 +1394,8 @@ export function Studio3DUtility() {
     for (const e of tunesRef.current) resetTune(e);
     setTunes(tunesRef.current.map(tuneInfo));
     labelCanvasRef.current = null;
+    if (labelSession.current) URL.revokeObjectURL(labelSession.current.url);
+    labelSession.current = null;
     setLabelOn(false);
     setAdjust(DEFAULT_ADJUST);
     const waterMat = store.mats.find((m) => m.userData?.rvKind === "water");
@@ -1383,10 +1740,10 @@ export function Studio3DUtility() {
                 <p className="mt-2 text-xs text-slate-500">hoặc kéo thả ảnh PNG / JPG vào đây</p>
               </div>
 
-              <Block title="Vị trí ảnh trên nhãn">
-                <Slider label="Phóng to / thu nhỏ" value={adjust.zoom} min={0.5} max={3} step={0.01} display={`${adjust.zoom.toFixed(2)}×`} disabled={!labelOn} onChange={(zoom) => changeAdjust({ zoom })} />
-                <Slider label="Dịch ngang" value={adjust.shiftX} min={-0.5} max={0.5} step={0.005} display={`${Math.round(adjust.shiftX * 100)}%`} disabled={!labelOn} onChange={(shiftX) => changeAdjust({ shiftX })} />
-                <Slider label="Dịch dọc" value={adjust.shiftY} min={-0.5} max={0.5} step={0.005} display={`${Math.round(adjust.shiftY * 100)}%`} disabled={!labelOn} onChange={(shiftY) => changeAdjust({ shiftY })} />
+              <Block title="Vị trí và góc xoay ảnh">
+                <button type="button" disabled={!labelOn} onClick={openLabelDialog} className={`${btnPrimary} h-9 w-full text-xs`}>
+                  Căn chỉnh ảnh trong khung nhãn
+                </button>
                 <Slider label="Xoay" value={adjust.rotate} min={-180} max={180} step={1} display={`${adjust.rotate}°`} disabled={!labelOn} onChange={(rotate) => changeAdjust({ rotate })} />
                 <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
                   <input type="checkbox" checked={adjust.flip} disabled={!labelOn} onChange={(e) => changeAdjust({ flip: e.target.checked })} className="h-4 w-4 accent-black" />
@@ -1534,7 +1891,7 @@ export function Studio3DUtility() {
         onClose={closeLabelDialog}
         size="lg"
         title="Thay nhãn chai"
-        description="Đặt hình ảnh thiết kế của bạn vào khung nhãn bên dưới. Nhấp vào nhãn chai trong khung 3D để mở lại bất cứ lúc nào."
+        description="Đặt và căn chỉnh hình ảnh thiết kế trong khung nhãn (UV) bên dưới. Nhấp vào nhãn chai trong khung 3D để mở lại bất cứ lúc nào."
       >
         <input
           ref={dialogInput}
@@ -1549,50 +1906,58 @@ export function Studio3DUtility() {
           }}
         />
         <div className="rounded-2xl bg-slate-100 p-4 sm:p-6">
-          <p className="mb-3 text-center text-xs text-slate-500">
-            Khung này có tỉ lệ đúng bằng nhãn chai. Ảnh được trải kín khung, nên chọn ảnh cùng tỉ lệ để không bị méo.
-          </p>
-          <div
-            role="button"
-            tabIndex={0}
-            aria-label="Thả hình ảnh vào đây hoặc bấm để chọn ảnh"
-            onClick={() => dialogInput.current?.click()}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                dialogInput.current?.click();
-              }
-            }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDialogDrag(true);
-            }}
-            onDragLeave={() => setDialogDrag(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDialogDrag(false);
-              const f = e.dataTransfer.files[0];
-              if (f) void pickForDialog(f);
-            }}
-            style={{ aspectRatio: String(dialogAspect), width: `min(100%, calc(46vh * ${dialogAspect}))` }}
-            className={`relative mx-auto grid cursor-pointer place-items-center overflow-hidden border bg-white transition ${
-              dialogDrag ? "border-blue-500 ring-2 ring-blue-500/40" : "border-slate-400 hover:border-blue-500"
-            }`}
-          >
-            {pending ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={pending.url} alt="Ảnh nhãn đã chọn" className="absolute inset-0 h-full w-full object-fill" />
-            ) : (
-              <div className="px-4 text-center">
-                <p className="text-4xl font-light leading-none text-slate-500">+</p>
-                <p className="mt-2 text-sm font-semibold text-slate-800">{imageBusy ? "Đang xử lý…" : "Thả hình ảnh vào đây"}</p>
-                <p className="mt-1 text-xs text-slate-500">hoặc bấm để chọn · PNG, JPG hoặc WebP</p>
+          {pending ? (
+            <LabelPlacer
+              aspect={dialogAspect}
+              src={pending.url}
+              imgW={pending.canvas.width}
+              imgH={pending.canvas.height}
+              name={pending.name}
+              rect={placement}
+              onChange={setPlacement}
+              bg={frameBg}
+              onBg={setFrameBg}
+            />
+          ) : (
+            <>
+              <p className="mb-3 text-center text-xs text-slate-500">Khung này có tỉ lệ đúng bằng nhãn chai. Sau khi chọn ảnh, bạn kéo và đổi cỡ ảnh tự do trong khung.</p>
+              <div
+                role="button"
+                tabIndex={0}
+                aria-label="Thả hình ảnh vào đây hoặc bấm để chọn ảnh"
+                onClick={() => dialogInput.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    dialogInput.current?.click();
+                  }
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDialogDrag(true);
+                }}
+                onDragLeave={() => setDialogDrag(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDialogDrag(false);
+                  const f = e.dataTransfer.files[0];
+                  if (f) void pickForDialog(f);
+                }}
+                style={{ aspectRatio: String(dialogAspect), width: `min(100%, calc(46vh * ${dialogAspect}))` }}
+                className={`relative mx-auto grid cursor-pointer place-items-center overflow-hidden border bg-white transition ${
+                  dialogDrag ? "border-blue-500 ring-2 ring-blue-500/40" : "border-slate-400 hover:border-blue-500"
+                }`}
+              >
+                <div className="px-4 text-center">
+                  <p className="text-4xl font-light leading-none text-slate-500">+</p>
+                  <p className="mt-2 text-sm font-semibold text-slate-800">{imageBusy ? "Đang xử lý…" : "Thả hình ảnh vào đây"}</p>
+                  <p className="mt-1 text-xs text-slate-500">hoặc bấm để chọn · PNG, JPG hoặc WebP</p>
+                </div>
               </div>
-            )}
-          </div>
+            </>
+          )}
           {pending && (
-            <p className="mt-3 truncate text-center text-xs text-slate-500">
-              {pending.name} ·{" "}
+            <p className="mt-3 text-center text-xs text-slate-500">
               <button type="button" onClick={() => dialogInput.current?.click()} className="font-medium text-slate-900 underline">
                 Chọn ảnh khác
               </button>
