@@ -2010,35 +2010,7 @@ export function Studio3DUtility() {
   );
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+1px)] z-10 flex flex-col bg-slate-100 text-slate-900 lg:grid lg:grid-cols-[17rem_minmax(0,1fr)_19.5rem] lg:grid-rows-[auto_minmax(0,1fr)]">
-      {/* ===== Thanh trên cùng: thoát · góc nhìn · xoay · đặt lại · xuất ===== */}
-      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-slate-200 bg-white px-2.5 lg:col-span-3">
-        <Link href="/utilities" title="Thoát" aria-label="Thoát 3D Studio" className={iconBtn}>
-          <ChevronLeftIcon className="h-5 w-5" />
-        </Link>
-        <span className="px-1 text-sm font-semibold tracking-tight text-slate-900">{STUDIO_BRAND.title}</span>
-
-        <span className="mx-auto hidden max-w-[40%] truncate text-xs text-slate-400 md:block">{active?.name}</span>
-        <span className="mx-auto md:hidden" />
-        <button type="button" disabled={!ready} onClick={resetAll} title="Đặt lại tất cả" aria-label="Đặt lại tất cả" className={iconBtn}>
-          <RefreshIcon className="h-[18px] w-[18px]" />
-        </button>
-        {canCopy && (
-          <button type="button" disabled={!ready || exporting !== null} onClick={() => void doExport("copy")} title="Sao chép ảnh" aria-label="Sao chép ảnh" className={iconBtn}>
-            <CopyImageIcon className="h-[18px] w-[18px]" />
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={!ready || exporting !== null}
-          onClick={() => void doExport("save")}
-          className="ml-1 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-black px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-        >
-          <DownloadIcon className="h-4 w-4" />
-          {exporting === "save" ? "Đang xuất…" : "Xuất PNG"}
-        </button>
-      </header>
-
+    <div className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+1px)] z-10 flex flex-col bg-slate-100 text-slate-900 lg:grid lg:grid-cols-[17rem_minmax(0,1fr)_19.5rem] lg:grid-rows-[minmax(0,1fr)]">
       {/* ===== Cột trái: thư viện vật liệu (trên điện thoại nằm ở tab Thư viện) ===== */}
       <aside aria-label="Material settings" className="hidden min-h-0 flex-col border-r border-slate-200 bg-white lg:flex">
         {materialsPanel}
@@ -2060,6 +2032,34 @@ export function Studio3DUtility() {
               : undefined
         }
       >
+        {/* ===== Nổi trên khung 3D: thoát + tên (trái) · đặt lại / sao chép / xuất (phải) ===== */}
+        <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-white/90 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.25)] backdrop-blur p-1 pr-3">
+          <Link href="/utilities" title="Thoát" aria-label="Thoát 3D Studio" className={iconBtn}>
+            <ChevronLeftIcon className="h-5 w-5" />
+          </Link>
+          <span className="text-sm font-semibold tracking-tight text-slate-900">{STUDIO_BRAND.title}</span>
+          {active?.name && <span className="hidden max-w-[10rem] truncate border-l border-slate-200 pl-2 text-xs text-slate-400 sm:block">{active.name}</span>}
+        </div>
+        <div className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-white/90 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.25)] backdrop-blur p-1">
+          <button type="button" disabled={!ready} onClick={resetAll} title="Đặt lại tất cả" aria-label="Đặt lại tất cả" className={iconBtn}>
+            <RefreshIcon className="h-[18px] w-[18px]" />
+          </button>
+          {canCopy && (
+            <button type="button" disabled={!ready || exporting !== null} onClick={() => void doExport("copy")} title="Sao chép ảnh" aria-label="Sao chép ảnh" className={iconBtn}>
+              <CopyImageIcon className="h-[18px] w-[18px]" />
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={!ready || exporting !== null}
+            onClick={() => void doExport("save")}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl bg-black px-3.5 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+          >
+            <DownloadIcon className="h-4 w-4" />
+            {exporting === "save" ? "Đang xuất…" : "Xuất PNG"}
+          </button>
+        </div>
+
         {/* ===== Thanh dọc bên trái: góc nhìn · tự xoay · đặt lại góc nhìn ===== */}
         <div
           role="toolbar"
@@ -2143,7 +2143,7 @@ export function Studio3DUtility() {
         )}
 
         {ready && notice && (
-          <p role="status" className="absolute left-1/2 top-3 max-w-[90%] -translate-x-1/2 rounded-lg bg-slate-900 px-3 py-1.5 text-center text-xs text-white shadow-lg">
+          <p role="status" className="absolute left-1/2 top-16 z-20 max-w-[90%] -translate-x-1/2 rounded-lg bg-slate-900 px-3 py-1.5 text-center text-xs text-white shadow-lg">
             {notice}
           </p>
         )}
