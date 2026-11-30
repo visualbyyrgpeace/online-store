@@ -982,7 +982,7 @@ export function Studio3DUtility() {
     "grid h-11 w-11 place-items-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col bg-slate-100 lg:block">
+    <div className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+1px)] z-10 flex flex-col bg-slate-100 lg:block">
       {/* ===== Khung 3D toàn màn hình ===== */}
       <div
         className="relative min-h-0 flex-1 overflow-hidden bg-slate-100 lg:absolute lg:inset-0"
