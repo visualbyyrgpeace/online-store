@@ -1249,6 +1249,11 @@ export function Studio3DUtility() {
                   <input type="checkbox" checked={exportTransparent || bgTransparent} disabled={bgTransparent} onChange={(e) => setExportTransparent(e.target.checked)} className="h-4 w-4 accent-black" />
                   Xuất nền trong suốt
                 </label>
+                {(exportTransparent || bgTransparent) && (
+                  <p className="-mt-2 text-xs leading-5 text-slate-400">
+                    Kính và nước trong suốt sẽ trông đúng nhất khi đặt lên nền sáng hoặc nền gần giống nền bạn đang xem. Mở ảnh trên nền đen sẽ thấy tối hơn trên web.
+                  </p>
+                )}
                 <button type="button" disabled={exporting !== null} onClick={() => void doExport("save")} className={`${btnPrimary} w-full`}>
                   <DownloadIcon className="h-4 w-4" />
                   {exporting === "save" ? "Đang tạo ảnh…" : "Tải ảnh PNG"}

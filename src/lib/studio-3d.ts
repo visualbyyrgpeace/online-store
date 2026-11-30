@@ -499,44 +499,35 @@ export function maxRenderSize(v: Viewer): number {
 
 /* ---------- nền trong suốt: tách alpha từ hai lần render (nền đen và nền trắng) ---------- */
 
-const S2L = new Float32Array(256);
-for (let i = 0; i < 256; i++) {
-  const c = i / 255;
-  S2L[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-}
-const L2S = new Uint8ClampedArray(4096);
-for (let i = 0; i < 4096; i++) {
-  const l = i / 4095;
-  L2S[i] = Math.round((l <= 0.0031308 ? l * 12.92 : 1.055 * Math.pow(l, 1 / 2.4) - 0.055) * 255);
-}
-
 /**
  * Cùng một cảnh render trên nền đen (b) và nền trắng (w) cho ra độ trong suốt thật của từng điểm ảnh:
  * chỗ đặc hai ảnh giống nhau (alpha 1), chỗ trong suốt hai ảnh khác nhau đúng bằng nền.
- * Tính trong ánh sáng tuyến tính để kính và nước mờ dần đúng thay vì trắng đục.
+ * Tính ngay trên giá trị sRGB 8-bit vì trình xem ảnh và trình duyệt cũng trộn PNG trong không gian này:
+ * nhờ vậy ảnh đặt trên nền đen hoặc nền trắng cho ra đúng như lúc render, không bị tối xỉn ở vùng kính, nước.
  * Kết quả ghi vào o (RGBA, alpha thẳng, không nhân trước).
  */
 export function matteRows(b: Uint8ClampedArray, w: Uint8ClampedArray, o: Uint8ClampedArray) {
   for (let i = 0; i + 3 < b.length; i += 4) {
-    const br = S2L[b[i] ?? 0] ?? 0;
-    const bg = S2L[b[i + 1] ?? 0] ?? 0;
-    const bb = S2L[b[i + 2] ?? 0] ?? 0;
-    const wr = S2L[w[i] ?? 0] ?? 0;
-    const wg = S2L[w[i + 1] ?? 0] ?? 0;
-    const wb = S2L[w[i + 2] ?? 0] ?? 0;
-    const a = Math.min(1, Math.max(0, 1 - (wr - br + (wg - bg) + (wb - bb)) / 3));
-    if (a < 0.002) {
+    const br = b[i] ?? 0;
+    const bg = b[i + 1] ?? 0;
+    const bb = b[i + 2] ?? 0;
+    const diff = (w[i] ?? 0) - br + ((w[i + 1] ?? 0) - bg) + ((w[i + 2] ?? 0) - bb);
+    // Vệt phản chiếu trên kính trong (alpha thấp) sáng hơn cả alpha: PNG thường không biểu diễn được nên sẽ bị mờ đi.
+    // Nâng alpha lên bằng kênh sáng nhất của ảnh nền đen để giữ nguyên độ sáng vệt sáng.
+    const a = Math.min(1, Math.max(0, 1 - diff / (3 * 255), Math.max(br, bg, bb) / 255));
+    const a8 = Math.round(a * 255);
+    if (a8 < 1) {
       o[i] = 0;
       o[i + 1] = 0;
       o[i + 2] = 0;
       o[i + 3] = 0;
       continue;
     }
-    const inv = 1 / a;
-    o[i] = L2S[Math.round(Math.min(1, br * inv) * 4095)] ?? 0;
-    o[i + 1] = L2S[Math.round(Math.min(1, bg * inv) * 4095)] ?? 0;
-    o[i + 2] = L2S[Math.round(Math.min(1, bb * inv) * 4095)] ?? 0;
-    o[i + 3] = Math.round(a * 255);
+    const inv = 255 / a8; // chia theo alpha đã làm tròn để trộn lại trên nền đen khớp đúng ảnh render
+    o[i] = Math.min(255, Math.round(br * inv));
+    o[i + 1] = Math.min(255, Math.round(bg * inv));
+    o[i + 2] = Math.min(255, Math.round(bb * inv));
+    o[i + 3] = a8;
   }
 }
 
