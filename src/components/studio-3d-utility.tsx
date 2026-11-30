@@ -654,8 +654,8 @@ function BSlider({ label, value, min, max, step, display, onChange }: { label: s
         {label}
       </span>
       <label className="relative block h-6 overflow-hidden rounded-[5px] bg-slate-100 transition hover:bg-slate-200 has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-slate-900/60">
-        <span className="absolute inset-y-0 left-0 bg-slate-300" style={{ width: `${pct}%` }} aria-hidden="true" />
-        <span className="relative z-10 grid h-full place-items-center text-[11.5px] tabular-nums text-slate-900">{display}</span>
+        <span className="pointer-events-none absolute inset-y-0 left-0 bg-slate-300" style={{ width: `${pct}%` }} aria-hidden="true" />
+        <span className="pointer-events-none relative z-10 grid h-full select-none place-items-center text-[11.5px] tabular-nums text-slate-900">{display}</span>
         <input
           type="range"
           aria-label={label}
@@ -664,7 +664,7 @@ function BSlider({ label, value, min, max, step, display, onChange }: { label: s
           step={step}
           value={value}
           onChange={(e) => onChange(Number(e.target.value))}
-          className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0"
+          className="absolute inset-0 z-20 m-0 h-full w-full cursor-ew-resize touch-pan-y opacity-0"
         />
       </label>
     </div>
