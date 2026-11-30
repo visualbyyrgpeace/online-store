@@ -7,7 +7,7 @@
     "exposure": 1,
     "tone": "Neutral",
     "bgMode": "color",
-    "bg": "#e9e9ec",
+    "bg": "#ffffff",
     "backdrop": "none",
     "autoRotate": false,
     "wire": false,

@@ -459,7 +459,7 @@ const WATER_COLORS = [
   { name: "Blueberry", hex: "#3b5bdb" },
 ];
 
-const BG_COLORS = ["#e9e9ec", "#ffffff", "#f5efe6", "#dfe9f3", "#fde7e0", "#1f2937"];
+const BG_COLORS = ["#ffffff", "#e9e9ec", "#f5efe6", "#dfe9f3", "#fde7e0", "#1f2937"];
 
 const CAP_COLORS = [
   { name: "Black", hex: "#111827" },
@@ -888,7 +888,7 @@ export function Studio3DUtility() {
   // Phiên nhãn đang dùng trên chai: giữ ảnh gốc + vị trí để mở lại căn chỉnh tiếp.
   const labelSession = useRef<{ canvas: HTMLCanvasElement; url: string; name: string; placement: LabelRect; bg: string } | null>(null);
 
-  const [bgHex, setBgHex] = useState(BG_COLORS[0] ?? "#e9e9ec");
+  const [bgHex, setBgHex] = useState(BG_COLORS[0] ?? "#ffffff");
   const [bgTransparent, setBgTransparent] = useState(false);
   const [exposure, setExposure] = useState(1);
   const [autoRotate, setAutoRotate] = useState(false);
@@ -1047,7 +1047,7 @@ export function Studio3DUtility() {
                 env: hdri ? "hdri" : "product",
                 tone: sceneCfg.tone ?? "Neutral",
                 bgMode: "color",
-                bg: BG_COLORS[0] ?? "#e9e9ec",
+                bg: BG_COLORS[0] ?? "#ffffff",
                 hdriBg: false,
                 autoRotate: false,
                 exposure: 1,
@@ -1068,6 +1068,8 @@ export function Studio3DUtility() {
           say("Không đọc được file HDRI này nên đang dùng ánh sáng mặc định. Hãy thử file .hdr hoặc .exr bản 2K.");
         }
         viewerRef.current = v;
+        // Sàn lưới chỉ vẽ mặt trên (FrontSide): xoay xuống dưới đáy chai vẫn thấy chai, không bị sàn đục che.
+        if (v.grid) v.grid.material.side = 0;
         bgColorRef.current = v.scene.background;
         poseRef.current = readPose(v);
         setSizeLimit(maxRenderSize(v));
@@ -1743,7 +1745,7 @@ export function Studio3DUtility() {
     }
     setActivePreset({});
     waterKeepRef.current = { touched: false, density: 0.5 };
-    const defaultBg = BG_COLORS[0] ?? "#e9e9ec";
+    const defaultBg = BG_COLORS[0] ?? "#ffffff";
     setBgHex(defaultBg);
     setBgTransparent(false);
     applyBackground(defaultBg, false);
