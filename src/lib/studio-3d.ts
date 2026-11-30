@@ -497,6 +497,69 @@ export function maxRenderSize(v: Viewer): number {
   return Math.min(v.renderer.capabilities.maxTextureSize, rb, vp[0] ?? Infinity, vp[1] ?? Infinity);
 }
 
+/* ---------- nền trong suốt: tách alpha từ hai lần render (nền đen và nền trắng) ---------- */
+
+const S2L = new Float32Array(256);
+for (let i = 0; i < 256; i++) {
+  const c = i / 255;
+  S2L[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+const L2S = new Uint8ClampedArray(4096);
+for (let i = 0; i < 4096; i++) {
+  const l = i / 4095;
+  L2S[i] = Math.round((l <= 0.0031308 ? l * 12.92 : 1.055 * Math.pow(l, 1 / 2.4) - 0.055) * 255);
+}
+
+/**
+ * Cùng một cảnh render trên nền đen (b) và nền trắng (w) cho ra độ trong suốt thật của từng điểm ảnh:
+ * chỗ đặc hai ảnh giống nhau (alpha 1), chỗ trong suốt hai ảnh khác nhau đúng bằng nền.
+ * Tính trong ánh sáng tuyến tính để kính và nước mờ dần đúng thay vì trắng đục.
+ * Kết quả ghi vào o (RGBA, alpha thẳng, không nhân trước).
+ */
+export function matteRows(b: Uint8ClampedArray, w: Uint8ClampedArray, o: Uint8ClampedArray) {
+  for (let i = 0; i + 3 < b.length; i += 4) {
+    const br = S2L[b[i] ?? 0] ?? 0;
+    const bg = S2L[b[i + 1] ?? 0] ?? 0;
+    const bb = S2L[b[i + 2] ?? 0] ?? 0;
+    const wr = S2L[w[i] ?? 0] ?? 0;
+    const wg = S2L[w[i + 1] ?? 0] ?? 0;
+    const wb = S2L[w[i + 2] ?? 0] ?? 0;
+    const a = Math.min(1, Math.max(0, 1 - (wr - br + (wg - bg) + (wb - bb)) / 3));
+    if (a < 0.002) {
+      o[i] = 0;
+      o[i + 1] = 0;
+      o[i + 2] = 0;
+      o[i + 3] = 0;
+      continue;
+    }
+    const inv = 1 / a;
+    o[i] = L2S[Math.round(Math.min(1, br * inv) * 4095)] ?? 0;
+    o[i + 1] = L2S[Math.round(Math.min(1, bg * inv) * 4095)] ?? 0;
+    o[i + 2] = L2S[Math.round(Math.min(1, bb * inv) * 4095)] ?? 0;
+    o[i + 3] = Math.round(a * 255);
+  }
+}
+
+function matteCanvas(black: HTMLCanvasElement, white: HTMLCanvasElement, W: number, H: number): HTMLCanvasElement {
+  const bctx = black.getContext("2d");
+  const wctx = white.getContext("2d");
+  const out = document.createElement("canvas");
+  out.width = W;
+  out.height = H;
+  const octx = out.getContext("2d");
+  if (!bctx || !wctx || !octx) throw new Error("Không tạo được ảnh nền trong suốt.");
+  const STRIP = 256; // xử lý từng dải để không tốn bộ nhớ ở cỡ 4096
+  for (let y = 0; y < H; y += STRIP) {
+    const h = Math.min(STRIP, H - y);
+    const b = bctx.getImageData(0, y, W, h);
+    const w = wctx.getImageData(0, y, W, h);
+    const o = octx.createImageData(W, h);
+    matteRows(b.data, w.data, o.data);
+    octx.putImageData(o, 0, y);
+  }
+  return out;
+}
+
 /**
  * Renderer không bật preserveDrawingBuffer, nên render và toBlob phải nằm trong cùng một tác vụ.
  * toBlob chụp bitmap ngay lúc gọi, nên có thể khôi phục kích thước ngay sau đó.
@@ -536,52 +599,66 @@ export async function renderToBlob(
     renderer.setSize(RW, RH, false);
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
-    if (transparent || !bgVisible) {
+
+    // Nền trong suốt: nếu render thẳng với clear alpha 0, three.js ép lớp nhìn xuyên của kính và nước
+    // lấy nền trắng nửa trong nên chai bị trắng đục. Thay vào đó render trên nền đen và nền trắng rồi tách alpha.
+    const matting = transparent || !bgVisible;
+    // Cộng dồn nhiều lần render với camera lệch dưới 1 pixel rồi lấy trung bình (khử răng cưa, làm mềm vệt sáng).
+    // Ở cỡ 4096 chỉ cộng dồn tối đa 8 lần; nền trong suốt cần 2 lượt nên mỗi lượt dùng một nửa.
+    const total = Math.max(1, Math.min(samples, longEdge >= 4096 ? 8 : 16));
+    const m = matting ? Math.max(1, Math.ceil(total / 2)) : total;
+
+    const pass = (): HTMLCanvasElement => {
+      const out = document.createElement("canvas");
+      out.width = W;
+      out.height = H;
+      const octx = out.getContext("2d");
+      if (!octx) throw new Error("Không tạo được ảnh. Hãy thử kích thước nhỏ hơn.");
+      let src: HTMLCanvasElement = renderer.domElement;
+      let accumulated = false;
+      if (m > 1 && typeof camera.setViewOffset === "function") {
+        const acc = document.createElement("canvas");
+        acc.width = RW;
+        acc.height = RH;
+        const actx = acc.getContext("2d");
+        if (actx) {
+          if (prevRotate === null) {
+            prevRotate = v.controls.autoRotate;
+            v.controls.autoRotate = false;
+          }
+          for (let i = 0; i < m; i++) {
+            camera.setViewOffset(RW, RH, halton(i, 2) - 0.5, halton(i, 3) - 0.5, RW, RH);
+            renderer.render(scene, camera);
+            // Không có preserveDrawingBuffer: phải chép khung vẽ ngay sau render, trong cùng tác vụ.
+            actx.globalAlpha = 1 / (i + 1);
+            actx.drawImage(renderer.domElement, 0, 0);
+          }
+          actx.globalAlpha = 1;
+          src = acc;
+          accumulated = true;
+        }
+      }
+      if (!accumulated) renderer.render(scene, camera);
+      octx.imageSmoothingEnabled = true;
+      octx.imageSmoothingQuality = "high"; // thu nhỏ từ siêu lấy mẫu 2x (nếu có)
+      octx.drawImage(src, 0, 0, W, H);
+      return out;
+    };
+
+    let result: HTMLCanvasElement;
+    if (matting) {
       scene.background = null;
-      renderer.setClearColor(0, 0);
+      renderer.setClearColor(0x000000, 1);
+      const onBlack = pass();
+      renderer.setClearColor(0xffffff, 1);
+      const onWhite = pass();
+      result = matteCanvas(onBlack, onWhite, W, H);
     } else {
       scene.background = bgColor;
       renderer.setClearColor(bgColor, 1);
+      result = pass();
     }
-    // Cộng dồn nhiều lần render với camera lệch dưới 1 pixel rồi lấy trung bình (khử răng cưa, làm mềm vệt sáng).
-    // Ở cỡ 4096 chỉ cộng dồn tối đa 8 lần để máy yếu không bị treo.
-    const n = Math.max(1, Math.min(samples, longEdge >= 4096 ? 8 : 16));
-    let source: HTMLCanvasElement = renderer.domElement;
-    let accumulated = false;
-    if (n > 1 && typeof camera.setViewOffset === "function") {
-      const acc = document.createElement("canvas");
-      acc.width = RW;
-      acc.height = RH;
-      const actx = acc.getContext("2d");
-      if (actx) {
-        prevRotate = v.controls.autoRotate;
-        v.controls.autoRotate = false;
-        for (let i = 0; i < n; i++) {
-          camera.setViewOffset(RW, RH, halton(i, 2) - 0.5, halton(i, 3) - 0.5, RW, RH);
-          renderer.render(scene, camera);
-          // Không có preserveDrawingBuffer: phải chép khung vẽ ngay sau render, trong cùng tác vụ.
-          actx.globalAlpha = 1 / (i + 1);
-          actx.drawImage(renderer.domElement, 0, 0);
-        }
-        actx.globalAlpha = 1;
-        source = acc;
-        accumulated = true;
-      }
-    }
-    if (!accumulated) renderer.render(scene, camera);
-    if (ss > 1) {
-      const down = document.createElement("canvas");
-      down.width = W;
-      down.height = H;
-      const ctx = down.getContext("2d");
-      if (ctx) {
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(source, 0, 0, W, H);
-        source = down;
-      }
-    }
-    pending = new Promise<Blob | null>((resolve) => source.toBlob(resolve, "image/png"));
+    pending = new Promise<Blob | null>((resolve) => result.toBlob(resolve, "image/png"));
   } finally {
     camera.clearViewOffset?.();
     if (prevRotate !== null) v.controls.autoRotate = prevRotate;
