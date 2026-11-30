@@ -595,12 +595,15 @@ export async function renderToBlob(
   bgColor: Col,
   bgVisible: boolean,
   samples = 1,
+  /** Cạnh (px màn hình) của khung vuông ở giữa khung nhìn. Có giá trị thì chỉ xuất đúng vùng trong khung, ảnh vuông. */
+  frameSide?: number,
 ): Promise<Blob> {
   const cw = Math.max(10, host.clientWidth);
   const ch = Math.max(10, host.clientHeight);
   const aspect = cw / ch;
-  const W = aspect >= 1 ? longEdge : Math.round(longEdge * aspect);
-  const H = aspect >= 1 ? Math.round(longEdge / aspect) : longEdge;
+  const square = typeof frameSide === "number" && frameSide > 0;
+  const W = square ? longEdge : aspect >= 1 ? longEdge : Math.round(longEdge * aspect);
+  const H = square ? longEdge : aspect >= 1 ? Math.round(longEdge / aspect) : longEdge;
   const max = maxRenderSize(v);
   if (W > max || H > max) {
     throw new Error(`Thiết bị này chỉ xuất được tối đa ${max}px. Hãy chọn kích thước nhỏ hơn.`);
@@ -620,8 +623,14 @@ export async function renderToBlob(
   try {
     renderer.setPixelRatio(1);
     renderer.setSize(RW, RH, false);
-    camera.aspect = W / H;
+    // Khung vuông: giữ tỉ lệ của khung nhìn, rồi dùng view offset cắt đúng ô vuông ở giữa.
+    camera.aspect = square ? cw / ch : W / H;
     camera.updateProjectionMatrix();
+    const scale = square ? RW / (frameSide as number) : 1;
+    const fullW = square ? cw * scale : RW;
+    const fullH = square ? ch * scale : RH;
+    const baseX = square ? (fullW - RW) / 2 : 0;
+    const baseY = square ? (fullH - RH) / 2 : 0;
 
     // Nền trong suốt: chỉ cắt bỏ phần nền bên ngoài hình dáng chai. Bên trong chai (kể cả chỗ nhìn xuyên qua
     // kính và nước) giữ đúng như render trên nền trắng, không làm mờ xuyên thấu.
@@ -650,7 +659,7 @@ export async function renderToBlob(
             v.controls.autoRotate = false;
           }
           for (let i = 0; i < m; i++) {
-            camera.setViewOffset(RW, RH, halton(i, 2) - 0.5, halton(i, 3) - 0.5, RW, RH);
+            camera.setViewOffset(fullW, fullH, baseX + halton(i, 2) - 0.5, baseY + halton(i, 3) - 0.5, RW, RH);
             renderer.render(scene, camera);
             // Không có preserveDrawingBuffer: phải chép khung vẽ ngay sau render, trong cùng tác vụ.
             actx.globalAlpha = 1 / (i + 1);
@@ -661,7 +670,10 @@ export async function renderToBlob(
           accumulated = true;
         }
       }
-      if (!accumulated) renderer.render(scene, camera);
+      if (!accumulated) {
+        if (square && typeof camera.setViewOffset === "function") camera.setViewOffset(fullW, fullH, baseX, baseY, RW, RH);
+        renderer.render(scene, camera);
+      }
       octx.imageSmoothingEnabled = true;
       octx.imageSmoothingQuality = "high"; // thu nhỏ từ siêu lấy mẫu 2x (nếu có)
       octx.drawImage(src, 0, 0, W, H);
