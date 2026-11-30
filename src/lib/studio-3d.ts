@@ -39,16 +39,26 @@ export type Mat = {
   color?: Col;
   attenuationColor?: Col;
   attenuationDistance?: number;
+  emissive?: Col;
+  emissiveIntensity?: number;
   map?: Tex | null;
   needsUpdate: boolean;
   dispose(): void;
 };
+type Mtx = { elements: ArrayLike<number> };
+type M16 = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+type V3 = [number, number, number];
 type Obj = {
   isMesh?: boolean;
   name: string;
   parent?: Obj | null;
   material?: Mat | Mat[];
-  geometry?: { dispose(): void };
+  geometry?: {
+    dispose(): void;
+    attributes?: { position?: { array: ArrayLike<number>; itemSize: number; count: number } };
+    index?: { array: ArrayLike<number>; count: number } | null;
+  };
+  matrixWorld?: Mtx;
   traverse(cb: (o: Obj) => void): void;
 };
 export type Viewer = {
@@ -66,6 +76,8 @@ export type Viewer = {
   scene: { background: Col | null; environment?: { constructor: new (img: unknown) => Tex } | null };
   camera: {
     position: Vec;
+    matrixWorld: Mtx;
+    projectionMatrixInverse: Mtx;
     aspect: number;
     updateProjectionMatrix(): void;
     setViewOffset?(fullW: number, fullH: number, x: number, y: number, w: number, h: number): void;
@@ -203,6 +215,136 @@ export function findPartIds(store: PartStore, name: string, fallback: RegExp): n
   };
   const exact = pick((c) => c.some((n) => fold(n) === want));
   return exact.length ? exact : pick((c) => c.some((n) => fallback.test(fold(n))));
+}
+
+/* ---------- chỉ chuột vào nhãn: làm sáng xanh + dò tia ---------- */
+
+/** Các mesh đang dùng vật liệu nhãn (để dò chuột). */
+export function labelMeshes(root: Obj, store: PartStore, ids: number[]): Obj[] {
+  const want = new Set(ids.map((i) => store.mats[i]).filter(Boolean));
+  const out: Obj[] = [];
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const ms = Array.isArray(o.material) ? o.material : [o.material];
+    if (ms.some((m) => want.has(m))) out.push(o);
+  });
+  return out;
+}
+
+/** Tia từ con trỏ có cắt mesh nào trong danh sách không (không cần Raycaster của Three). */
+export function pointerHitsMeshes(v: Viewer, host: HTMLElement, meshes: Obj[], clientX: number, clientY: number): boolean {
+  const r = host.getBoundingClientRect();
+  if (!r.width || !r.height) return false;
+  const nx = ((clientX - r.left) / r.width) * 2 - 1;
+  const ny = -((clientY - r.top) / r.height) * 2 + 1;
+  const P = v.camera.projectionMatrixInverse.elements as unknown as M16;
+  const W = v.camera.matrixWorld.elements as unknown as M16;
+  const vw = P[3] * nx + P[7] * ny + P[11] + P[15];
+  const vx = (P[0] * nx + P[4] * ny + P[8] + P[12]) / vw;
+  const vy = (P[1] * nx + P[5] * ny + P[9] + P[13]) / vw;
+  const vz = (P[2] * nx + P[6] * ny + P[10] + P[14]) / vw;
+  let dx = W[0] * vx + W[4] * vy + W[8] * vz;
+  let dy = W[1] * vx + W[5] * vy + W[9] * vz;
+  let dz = W[2] * vx + W[6] * vy + W[10] * vz;
+  const len = Math.hypot(dx, dy, dz) || 1;
+  dx /= len;
+  dy /= len;
+  dz /= len;
+  const ox = W[12];
+  const oy = W[13];
+  const oz = W[14];
+
+  for (const mesh of meshes) {
+    const g = mesh.geometry;
+    const pos = g?.attributes?.position;
+    const M = mesh.matrixWorld?.elements as unknown as M16 | undefined;
+    if (!g || !pos || !M) continue;
+    const a = pos.array;
+    const st = pos.itemSize;
+    const idx = g.index?.array;
+    const triCount = idx ? Math.floor(idx.length / 3) : Math.floor(pos.count / 3);
+    const vert = (i: number, out: V3) => {
+      const x = a[i * st] ?? 0;
+      const y = a[i * st + 1] ?? 0;
+      const z = a[i * st + 2] ?? 0;
+      out[0] = M[0] * x + M[4] * y + M[8] * z + M[12];
+      out[1] = M[1] * x + M[5] * y + M[9] * z + M[13];
+      out[2] = M[2] * x + M[6] * y + M[10] * z + M[14];
+    };
+    const p0: V3 = [0, 0, 0];
+    const p1: V3 = [0, 0, 0];
+    const p2: V3 = [0, 0, 0];
+    for (let t = 0; t < triCount; t++) {
+      const i0 = idx ? (idx[t * 3] ?? 0) : t * 3;
+      const i1 = idx ? (idx[t * 3 + 1] ?? 0) : t * 3 + 1;
+      const i2 = idx ? (idx[t * 3 + 2] ?? 0) : t * 3 + 2;
+      vert(i0, p0);
+      vert(i1, p1);
+      vert(i2, p2);
+      // Möller–Trumbore, hai mặt
+      const e1x = p1[0] - p0[0];
+      const e1y = p1[1] - p0[1];
+      const e1z = p1[2] - p0[2];
+      const e2x = p2[0] - p0[0];
+      const e2y = p2[1] - p0[1];
+      const e2z = p2[2] - p0[2];
+      const hx = dy * e2z - dz * e2y;
+      const hy = dz * e2x - dx * e2z;
+      const hz = dx * e2y - dy * e2x;
+      const det = e1x * hx + e1y * hy + e1z * hz;
+      if (Math.abs(det) < 1e-12) continue;
+      const inv = 1 / det;
+      const sx = ox - p0[0];
+      const sy = oy - p0[1];
+      const sz = oz - p0[2];
+      const u = (sx * hx + sy * hy + sz * hz) * inv;
+      if (u < 0 || u > 1) continue;
+      const qx = sy * e1z - sz * e1y;
+      const qy = sz * e1x - sx * e1z;
+      const qz = sx * e1y - sy * e1x;
+      const w = (dx * qx + dy * qy + dz * qz) * inv;
+      if (w < 0 || u + w > 1) continue;
+      const tt = (e2x * qx + e2y * qy + e2z * qz) * inv;
+      if (tt > 1e-6) return true;
+    }
+  }
+  return false;
+}
+
+const hlSaved = new WeakMap<Mat, { emissive: string | null; intensity: number | undefined; color: string | null }>();
+
+/** Bật / tắt màu xanh nổi bật trên các vật liệu nhãn. */
+export function setLabelHighlight(store: PartStore, ids: number[], on: boolean) {
+  for (const id of ids) {
+    const m = store.mats[id];
+    if (!m) continue;
+    const saved = hlSaved.get(m);
+    if (on && !saved) {
+      hlSaved.set(m, {
+        emissive: m.emissive ? `#${m.emissive.getHexString()}` : null,
+        intensity: m.emissiveIntensity,
+        color: m.color ? `#${m.color.getHexString()}` : null,
+      });
+      m.emissive?.set("#2f6bff");
+      if (m.emissive) m.emissiveIntensity = 0.55;
+      m.color?.set("#bcd0ff");
+    } else if (!on && saved) {
+      if (saved.emissive) m.emissive?.set(saved.emissive);
+      if (saved.intensity !== undefined) m.emissiveIntensity = saved.intensity;
+      if (saved.color) m.color?.set(saved.color);
+      hlSaved.delete(m);
+    }
+  }
+}
+
+/** Tỉ lệ rộng / cao của ảnh nhãn gốc (nếu đọc được). */
+export function labelAspect(store: PartStore, ids: number[]): number | null {
+  for (const id of ids) {
+    const m = store.mats[id];
+    const img = (m ? store.originals.get(m)?.map?.image : null) as { width?: number; height?: number } | null | undefined;
+    if (img?.width && img?.height) return img.width / img.height;
+  }
+  return null;
 }
 
 /* ---------- màu ---------- */

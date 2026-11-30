@@ -15,14 +15,18 @@ import {
   findPartIds,
   flyTo,
   friendlyLoadError,
+  labelAspect,
+  labelMeshes,
   loadViewer,
   maxRenderSize,
+  pointerHitsMeshes,
   prepareImage,
   readPose,
   renderToBlob,
   replaceImage,
   resetAllParts,
   restoreImage,
+  setLabelHighlight,
   setPartColor,
   viewPose,
   webglAvailable,
@@ -55,6 +59,7 @@ import {
 } from "@/lib/studio-3d-materials";
 import { STUDIO_BRAND, STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
 import { validateImageFile } from "@/utils/image";
+import { Modal } from "@/components/utilities/modal";
 import {
   ChevronLeftIcon,
   CopyImageIcon,
@@ -420,6 +425,10 @@ export function Studio3DUtility() {
   const capIdsRef = useRef<number[]>([]);
   const labelCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageInput = useRef<HTMLInputElement>(null);
+  const dialogInput = useRef<HTMLInputElement>(null);
+  const labelMeshesRef = useRef<ReturnType<typeof labelMeshes> | null>(null);
+  const hoverRef = useRef(false);
+  const openDialogRef = useRef<() => void>(() => {});
 
   const [modelId, setModelId] = useState<string>(STUDIO_MODELS[0]?.id ?? "");
   const [phase, setPhase] = useState<Phase>("loading");
@@ -442,6 +451,11 @@ export function Studio3DUtility() {
   const [adjust, setAdjust] = useState<ImageAdjust>(DEFAULT_ADJUST);
   const [imageBusy, setImageBusy] = useState(false);
   const [imageDrag, setImageDrag] = useState(false);
+  const [hoverLabel, setHoverLabel] = useState(false);
+  const [labelDialog, setLabelDialog] = useState(false);
+  const [dialogAspect, setDialogAspect] = useState(1.5);
+  const [dialogDrag, setDialogDrag] = useState(false);
+  const [pending, setPending] = useState<{ canvas: HTMLCanvasElement; url: string; name: string } | null>(null);
 
   const [bgHex, setBgHex] = useState(BG_COLORS[0] ?? "#e9e9ec");
   const [bgTransparent, setBgTransparent] = useState(false);
@@ -592,6 +606,9 @@ export function Studio3DUtility() {
 
         const { store } = collectParts(v.root);
         storeRef.current = store;
+        labelMeshesRef.current = null;
+        hoverRef.current = false;
+        setHoverLabel(false);
         tunesRef.current = buildTunes(v, store, cfg);
         for (const k of keepTunes) {
           const e = tunesRef.current.find((t) => t.id === k.id && t.baseKind === k.baseKind);
@@ -682,6 +699,68 @@ export function Studio3DUtility() {
     };
   }, [loadModel, teardown]);
 
+  /* ----- chỉ chuột vào nhãn: sáng xanh, bấm để thay ----- */
+
+  useEffect(() => {
+    if (phase !== "ready" || !hasLabel) return;
+    const host = hostRef.current;
+    if (!host) return;
+    let raf = 0;
+    let last: { x: number; y: number } | null = null;
+    let down: { x: number; y: number } | null = null;
+
+    const hit = (x: number, y: number) => {
+      const v = viewerRef.current;
+      const store = storeRef.current;
+      if (!v || !store || !labelIdsRef.current.length) return false;
+      labelMeshesRef.current ??= labelMeshes(v.root, store, labelIdsRef.current);
+      return pointerHitsMeshes(v, host, labelMeshesRef.current, x, y);
+    };
+    const setHover = (on: boolean) => {
+      const store = storeRef.current;
+      if (!store || hoverRef.current === on) return;
+      hoverRef.current = on;
+      setLabelHighlight(store, labelIdsRef.current, on);
+      const canvas = viewerRef.current?.renderer.domElement;
+      if (canvas) canvas.style.cursor = on ? "pointer" : "";
+      setHoverLabel(on);
+    };
+    const onMove = (e: PointerEvent) => {
+      last = { x: e.clientX, y: e.clientY };
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (last) setHover(hit(last.x, last.y));
+      });
+    };
+    const onLeave = () => {
+      last = null;
+      setHover(false);
+    };
+    const onDown = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY };
+    };
+    const onUp = (e: PointerEvent) => {
+      const d = down;
+      down = null;
+      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return; // kéo xoay thì không tính là bấm
+      if (hit(e.clientX, e.clientY)) openDialogRef.current();
+    };
+
+    host.addEventListener("pointermove", onMove);
+    host.addEventListener("pointerleave", onLeave);
+    host.addEventListener("pointerdown", onDown);
+    host.addEventListener("pointerup", onUp);
+    return () => {
+      cancelAnimationFrame(raf);
+      host.removeEventListener("pointermove", onMove);
+      host.removeEventListener("pointerleave", onLeave);
+      host.removeEventListener("pointerdown", onDown);
+      host.removeEventListener("pointerup", onUp);
+      setHover(false);
+    };
+  }, [phase, hasLabel]);
+
   /* ----- màu nước ----- */
 
   const changeWater = (hex: string, density: number) => {
@@ -751,35 +830,101 @@ export function Studio3DUtility() {
 
   /* ----- nhãn ----- */
 
-  const loadImage = async (file: File) => {
+  /** Dán một canvas ảnh lên tất cả mesh nhãn. */
+  const applyLabelCanvas = (canvas: HTMLCanvasElement): boolean => {
     const v = viewerRef.current;
     const store = storeRef.current;
-    if (!v || !store || !labelIdsRef.current.length) return;
+    if (!v || !store || !labelIdsRef.current.length) return false;
+    setLabelHighlight(store, labelIdsRef.current, false);
+    hoverRef.current = false;
+    setHoverLabel(false);
+    let ok = false;
+    for (const id of labelIdsRef.current) {
+      if (replaceImage(v, store, id, canvas)) {
+        adjustImage(store, id, adjust);
+        ok = true;
+      }
+    }
+    if (!ok) {
+      say("Chưa thay được ảnh cho nhãn này.");
+      return false;
+    }
+    labelCanvasRef.current = canvas;
+    setLabelOn(true);
+    return true;
+  };
+
+  const readImage = async (file: File): Promise<HTMLCanvasElement | null> => {
     const problem = validateImageFile(file);
     if (problem) {
       say(problem.replace("chỉ nhận ảnh JPG, PNG hoặc WebP", "chỉ nhận ảnh PNG hoặc JPG"));
-      return;
+      return null;
     }
-    setImageBusy(true);
     try {
-      const canvas = await prepareImage(file);
-      let ok = false;
-      for (const id of labelIdsRef.current) {
-        if (replaceImage(v, store, id, canvas)) {
-          adjustImage(store, id, adjust);
-          ok = true;
-        }
-      }
-      if (!ok) {
-        say("Chưa thay được ảnh cho nhãn này.");
-        return;
-      }
-      labelCanvasRef.current = canvas;
-      setLabelOn(true);
+      return await prepareImage(file);
     } catch (e) {
       say(e instanceof Error ? e.message : "Không thể dùng ảnh này.");
+      return null;
+    }
+  };
+
+  const loadImage = async (file: File) => {
+    if (!labelIdsRef.current.length) return;
+    setImageBusy(true);
+    try {
+      const canvas = await readImage(file);
+      if (canvas) applyLabelCanvas(canvas);
     } finally {
       setImageBusy(false);
+    }
+  };
+
+  /* ----- hộp thoại thay nhãn (mở khi bấm vào nhãn trong khung 3D) ----- */
+
+  const clearPending = () => {
+    setPending((p) => {
+      if (p) URL.revokeObjectURL(p.url);
+      return null;
+    });
+  };
+
+  const openLabelDialog = () => {
+    const store = storeRef.current;
+    setDialogAspect(store ? (labelAspect(store, labelIdsRef.current) ?? 1.5) : 1.5);
+    clearPending();
+    setLabelDialog(true);
+  };
+
+  useEffect(() => {
+    openDialogRef.current = openLabelDialog;
+  });
+
+  const closeLabelDialog = () => {
+    setLabelDialog(false);
+    setDialogDrag(false);
+    clearPending();
+  };
+
+  const pickForDialog = async (file: File) => {
+    setImageBusy(true);
+    try {
+      const canvas = await readImage(file);
+      if (!canvas) return;
+      setPending((p) => {
+        if (p) URL.revokeObjectURL(p.url);
+        return { canvas, url: URL.createObjectURL(file), name: file.name };
+      });
+    } finally {
+      setImageBusy(false);
+    }
+  };
+
+  const confirmLabelDialog = () => {
+    if (!pending) return;
+    if (applyLabelCanvas(pending.canvas)) {
+      say("Đã thay nhãn chai.");
+      setTab("label");
+      closeLabelDialog();
     }
   };
 
@@ -928,6 +1073,9 @@ export function Studio3DUtility() {
     const col = bgColorRef.current;
     if (!v || !host || !col) return;
     setExporting(mode);
+    if (storeRef.current) setLabelHighlight(storeRef.current, labelIdsRef.current, false);
+    hoverRef.current = false;
+    setHoverLabel(false);
     try {
       // Cho trình duyệt kịp vẽ trạng thái "đang xuất" trước khi tác vụ nặng bắt đầu.
       await new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -1042,8 +1190,16 @@ export function Studio3DUtility() {
             </div>
           )}
 
+          {ready && hoverLabel && (
+            <div className="pointer-events-none absolute bottom-4 left-1/2 flex max-w-[92%] -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900/95 py-2 pl-2 pr-4 text-xs text-white shadow-lg">
+              <span className="rounded-full bg-blue-600 px-2.5 py-1 text-[10px] font-semibold tracking-wide">NHÃN</span>
+              <span className="font-medium">Nhãn chai</span>
+              <span className="truncate text-blue-200">• Nhấp chuột để thay thế hình ảnh</span>
+            </div>
+          )}
+
           {ready && notice && (
-            <p role="status" className="absolute bottom-4 left-1/2 max-w-[90%] -translate-x-1/2 rounded-lg bg-slate-900 px-3 py-1.5 text-center text-xs text-white shadow-lg">
+            <p role="status" className="absolute bottom-16 left-1/2 max-w-[90%] -translate-x-1/2 rounded-lg bg-slate-900 px-3 py-1.5 text-center text-xs text-white shadow-lg">
               {notice}
             </p>
           )}
@@ -1372,6 +1528,100 @@ export function Studio3DUtility() {
           )}
         </aside>
       </div>
+
+      <Modal
+        open={labelDialog}
+        onClose={closeLabelDialog}
+        size="lg"
+        title="Thay nhãn chai"
+        description="Đặt hình ảnh thiết kế của bạn vào khung nhãn bên dưới. Nhấp vào nhãn chai trong khung 3D để mở lại bất cứ lúc nào."
+      >
+        <input
+          ref={dialogInput}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="sr-only"
+          tabIndex={-1}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) void pickForDialog(f);
+          }}
+        />
+        <div className="rounded-2xl bg-slate-100 p-4 sm:p-6">
+          <p className="mb-3 text-center text-xs text-slate-500">
+            Khung này có tỉ lệ đúng bằng nhãn chai. Ảnh được trải kín khung, nên chọn ảnh cùng tỉ lệ để không bị méo.
+          </p>
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label="Thả hình ảnh vào đây hoặc bấm để chọn ảnh"
+            onClick={() => dialogInput.current?.click()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                dialogInput.current?.click();
+              }
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDialogDrag(true);
+            }}
+            onDragLeave={() => setDialogDrag(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDialogDrag(false);
+              const f = e.dataTransfer.files[0];
+              if (f) void pickForDialog(f);
+            }}
+            style={{ aspectRatio: String(dialogAspect), width: `min(100%, calc(46vh * ${dialogAspect}))` }}
+            className={`relative mx-auto grid cursor-pointer place-items-center overflow-hidden border bg-white transition ${
+              dialogDrag ? "border-blue-500 ring-2 ring-blue-500/40" : "border-slate-400 hover:border-blue-500"
+            }`}
+          >
+            {pending ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={pending.url} alt="Ảnh nhãn đã chọn" className="absolute inset-0 h-full w-full object-fill" />
+            ) : (
+              <div className="px-4 text-center">
+                <p className="text-4xl font-light leading-none text-slate-500">+</p>
+                <p className="mt-2 text-sm font-semibold text-slate-800">{imageBusy ? "Đang xử lý…" : "Thả hình ảnh vào đây"}</p>
+                <p className="mt-1 text-xs text-slate-500">hoặc bấm để chọn · PNG, JPG hoặc WebP</p>
+              </div>
+            )}
+          </div>
+          {pending && (
+            <p className="mt-3 truncate text-center text-xs text-slate-500">
+              {pending.name} ·{" "}
+              <button type="button" onClick={() => dialogInput.current?.click()} className="font-medium text-slate-900 underline">
+                Chọn ảnh khác
+              </button>
+            </p>
+          )}
+        </div>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            disabled={!labelOn}
+            onClick={() => {
+              restoreLabel();
+              closeLabelDialog();
+              say("Đã khôi phục nhãn gốc.");
+            }}
+            className={`${btn} text-xs`}
+          >
+            Khôi phục nhãn gốc
+          </button>
+          <div className="flex gap-2">
+            <button type="button" onClick={closeLabelDialog} className={btn}>
+              Hủy
+            </button>
+            <button type="button" disabled={!pending || imageBusy} onClick={confirmLabelDialog} className={btnPrimary}>
+              Xác nhận
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <style>{`@keyframes studio-slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}`}</style>
     </div>
