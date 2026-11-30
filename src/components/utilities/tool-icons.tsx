@@ -296,3 +296,12 @@ export const SquareDashedIcon = (p: IconProps) => (
     <rect x="4" y="4" width="16" height="16" rx="1.5" strokeDasharray="3 3" />
   </Svg>
 );
+
+export const LibraryIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.8" />
+    <rect x="13.5" y="3.5" width="7" height="7" rx="1.8" />
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.8" />
+    <rect x="13.5" y="13.5" width="7" height="7" rx="1.8" />
+  </Svg>
+);
