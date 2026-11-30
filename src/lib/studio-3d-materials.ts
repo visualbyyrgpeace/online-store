@@ -254,6 +254,8 @@ export type TuneEntry = {
   baseParams: TuneParams;
   /** Chỉ nước: hệ số nhân khoảng hấp thụ, do thanh "Nhạt ↔ Đậm" ở mục Màu nước đặt. */
   densityFactor: number;
+  /** Thuộc tính chung chỉnh trực tiếp (kim loại, lớp bóng, sheen, xuyên sáng...), chồng lên công thức của loại vật liệu. */
+  over: Record<string, number>;
   unit: number;
   bounds: BoxLike | null;
   meshes: { o: MeshLike; ro: number }[];
@@ -261,7 +263,17 @@ export type TuneEntry = {
   sig: string;
 };
 
-export type TuneInfo = { id: number; name: string; kind: TuneKind; canSwitch: boolean; params: TuneParams };
+export type TuneInfo = {
+  id: number;
+  name: string;
+  kind: TuneKind;
+  canSwitch: boolean;
+  params: TuneParams;
+  /** Giá trị đang chỉnh tay ở mục Thuộc tính chung. */
+  over: Record<string, number>;
+  /** Giá trị thật hiện có trên vật liệu (để thanh trượt Thuộc tính chung hiện đúng số). */
+  live: Record<string, number>;
+};
 
 export const tuneInfo = (e: TuneEntry): TuneInfo => ({
   id: e.id,
@@ -269,6 +281,16 @@ export const tuneInfo = (e: TuneEntry): TuneInfo => ({
   kind: e.kind,
   canSwitch: e.baseKind !== "water",
   params: { ...e.params },
+  over: { ...e.over },
+  live: {
+    metalness: e.mat.metalness,
+    clearcoat: e.mat.clearcoat,
+    clearcoatRoughness: e.mat.clearcoatRoughness,
+    sheen: e.mat.sheen,
+    transmission: e.mat.transmission,
+    dispersion: e.mat.dispersion,
+    opacity: e.mat.opacity,
+  },
 });
 
 const num = (p: TuneParams, k: string, d = 0) => (typeof p[k] === "number" && Number.isFinite(p[k]) ? (p[k] as number) : d);
@@ -311,6 +333,7 @@ export function buildTunes(v: Viewer, store: PartStore, cfg: Record<string, unkn
       params,
       baseParams: { ...params },
       densityFactor: 1,
+      over: {},
       unit: 0,
       bounds: null,
       meshes: [],
@@ -438,11 +461,33 @@ export function applyTune(e: TuneEntry) {
       if (e.bounds) api?.setLiquidBounds?.(m, e.bounds, u);
     }
   }
+  applyOver(e);
   refreshOrder(e);
   const sig = sigOf(m);
   if (sig !== e.sig) {
     e.sig = sig;
     m.needsUpdate = true;
+  }
+}
+
+/** Chồng các thuộc tính chung người dùng chỉnh tay lên kết quả của công thức loại vật liệu. */
+function applyOver(e: TuneEntry) {
+  const m = e.mat;
+  const o = e.over;
+  if (typeof o.metalness === "number") m.metalness = o.metalness;
+  if (typeof o.clearcoat === "number") m.clearcoat = o.clearcoat;
+  if (typeof o.clearcoatRoughness === "number") m.clearcoatRoughness = o.clearcoatRoughness;
+  if (typeof o.sheen === "number") {
+    m.sheen = o.sheen;
+    // sheen chỉ thấy được khi có màu sheen (nhựa đã đặt sẵn ở trên, thủy tinh và nước thì chưa)
+    m.sheenColor.setRGB(...hexToLin(str(e.params, "color", "#ffffff")));
+    if (!(m.sheenRoughness > 0)) m.sheenRoughness = 0.5;
+  }
+  if (typeof o.transmission === "number") m.transmission = o.transmission;
+  if (typeof o.dispersion === "number") m.dispersion = o.dispersion;
+  if (typeof o.opacity === "number") {
+    m.opacity = o.opacity;
+    m.transparent = o.opacity < 1;
   }
 }
 
@@ -460,11 +505,18 @@ export function setTuneParam(e: TuneEntry, k: string, value: number | string | b
   applyTune(e);
 }
 
+/** Chỉnh một thuộc tính chung (metalness, clearcoat, sheen, transmission...) của vật liệu nước / nhựa / thủy tinh. */
+export function setTuneOver(e: TuneEntry, k: string, value: number) {
+  e.over = { ...e.over, [k]: value };
+  applyTune(e);
+}
+
 /** Đổi vỏ giữa nhựa và thủy tinh (nước luôn là nước). */
 export function setTuneKind(e: TuneEntry, kind: TuneKind) {
   if (e.baseKind === "water" || kind === "water" || kind === e.kind) return;
   e.kind = kind;
   e.params = { ...DEFAULT_PARAMS[kind], double: e.params.double !== false };
+  e.over = {};
   applyTune(e);
 }
 
@@ -474,6 +526,7 @@ export function applyTunePreset(e: TuneEntry, index: number) {
   // nước: chọn mẫu thì đưa các ô chỉnh màu mới về mặc định để mẫu hiện đúng như thiết kế
   const reset: TuneParams = e.kind === "water" ? { hue: 0, sat: 1, light: 1, deepColor: "", scatterColor: "" } : {};
   e.params = { ...e.params, ...reset, ...preset.p };
+  e.over = {};
   applyTune(e);
 }
 
@@ -490,6 +543,7 @@ export function resetTune(e: TuneEntry) {
   e.kind = e.baseKind;
   e.params = { ...e.baseParams };
   e.densityFactor = 1;
+  e.over = {};
   m.color.copy(s.color);
   m.attenuationColor.copy(s.attColor);
   m.sheenColor.copy(s.sheenColor);
@@ -517,6 +571,147 @@ export function resetTune(e: TuneEntry) {
   for (const x of e.meshes) x.o.renderOrder = x.ro;
   e.sig = sigOf(m);
   m.needsUpdate = true;
+}
+
+/* ---------- THUỘC TÍNH CHUNG: mọi vật liệu đều chỉnh được (nước, nhựa, thủy tinh, nắp, nhãn) ---------- */
+
+/** Thuộc tính chỉnh trực tiếp lên vật liệu Physical của nước / nhựa / thủy tinh. */
+const OVER_ALL: FieldDef[] = [
+  range("metalness", "Độ kim loại", "Thuộc tính chung", 0, 1, 0.01),
+  range("clearcoat", "Lớp bóng (clearcoat)", "Thuộc tính chung", 0, 1, 0.01),
+  range("clearcoatRoughness", "Nhám lớp bóng", "Thuộc tính chung", 0, 1, 0.01),
+  range("sheen", "Sheen (bề mặt mềm)", "Thuộc tính chung", 0, 1, 0.01),
+  range("transmission", "Độ trong (xuyên sáng)", "Thuộc tính chung", 0, 1, 0.01),
+  range("dispersion", "Tán sắc", "Thuộc tính chung", 0, 5, 0.05),
+  range("opacity", "Độ đục tổng", "Thuộc tính chung", 0.05, 1, 0.01),
+];
+
+/** Thuộc tính mà bảng riêng của loại vật liệu đã có sẵn (không lặp lại ở mục Thuộc tính chung). */
+const OVER_COVERED: Record<TuneKind, string[]> = {
+  plastic: ["clearcoat", "clearcoatRoughness", "sheen", "transmission", "opacity"],
+  glass: ["dispersion"],
+  water: ["clearcoat"], // ở nước, "Lớp mặt bóng" chính là clearcoat
+};
+
+/** Các thuộc tính chung còn thiếu ở bảng riêng của loại vật liệu này. */
+export const extraOverFields = (kind: TuneKind): FieldDef[] => OVER_ALL.filter((f) => !OVER_COVERED[kind].includes(f.k));
+
+export type PlainValues = Record<string, number | string | boolean>;
+export type PlainInfo = { id: number; name: string; values: PlainValues };
+
+type PlainMat = Mat & {
+  roughness?: number;
+  metalness?: number;
+  opacity?: number;
+  transparent?: boolean;
+  side?: number;
+  emissive?: Col;
+  emissiveIntensity?: number;
+  clearcoat?: number;
+  clearcoatRoughness?: number;
+  sheen?: number;
+  specularIntensity?: number;
+  ior?: number;
+  transmission?: number;
+  dispersion?: number;
+};
+
+const isPhysical = (m: PlainMat) => typeof m.clearcoat === "number";
+const phys = (p: TuneParams) => p.physical === true;
+
+/** Ô chỉnh của vật liệu thường (nắp, nhãn...). Ô chỉ có ở vật liệu Physical sẽ tự ẩn với vật liệu cơ bản. */
+export const PLAIN_FIELDS: FieldDef[] = [
+  color("color", "Màu", "Màu và bề mặt"),
+  range("roughness", "Độ nhám", "Màu và bề mặt", 0, 1, 0.005),
+  range("metalness", "Độ kim loại", "Màu và bề mặt", 0, 1, 0.01),
+  range("specularIntensity", "Cường độ phản chiếu", "Màu và bề mặt", 0, 1, 0.01, phys),
+  range("clearcoat", "Lớp bóng (clearcoat)", "Màu và bề mặt", 0, 1, 0.01, phys),
+  range("clearcoatRoughness", "Nhám lớp bóng", "Màu và bề mặt", 0, 1, 0.01, phys),
+  range("sheen", "Sheen (bề mặt mềm)", "Màu và bề mặt", 0, 1, 0.01, phys),
+  range("transmission", "Độ trong (xuyên sáng)", "Độ trong", 0, 1, 0.01, phys),
+  range("ior", "IOR (chiết suất)", "Độ trong", 1, 2.4, 0.005, phys),
+  range("dispersion", "Tán sắc", "Độ trong", 0, 5, 0.05, phys),
+  range("opacity", "Độ đục tổng", "Độ trong", 0.05, 1, 0.01),
+  check("double", "Hai mặt (vỏ mỏng, nhìn xuyên)", "Độ trong"),
+  color("emissive", "Màu tự phát sáng", "Phát sáng"),
+  range("emissiveIntensity", "Cường độ phát sáng", "Phát sáng", 0, 3, 0.01),
+];
+
+const hex6 = (c: Col | undefined, fallback: string) => (c ? `#${c.getHexString()}` : fallback);
+const numOr = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+
+/** Đọc thông số hiện tại của một vật liệu thường. */
+export function readPlain(mat: Mat): PlainValues {
+  const m = mat as PlainMat;
+  const out: PlainValues = {
+    physical: isPhysical(m),
+    color: hex6(m.color, "#ffffff"),
+    roughness: numOr(m.roughness, 0.5),
+    metalness: numOr(m.metalness, 0),
+    opacity: numOr(m.opacity, 1),
+    double: m.side === DOUBLE,
+    emissive: hex6(m.emissive, "#000000"),
+    emissiveIntensity: numOr(m.emissiveIntensity, 1),
+  };
+  if (isPhysical(m)) {
+    out.specularIntensity = numOr(m.specularIntensity, 1);
+    out.clearcoat = numOr(m.clearcoat, 0);
+    out.clearcoatRoughness = numOr(m.clearcoatRoughness, 0);
+    out.sheen = numOr(m.sheen, 0);
+    out.transmission = numOr(m.transmission, 0);
+    out.ior = numOr(m.ior, 1.5);
+    out.dispersion = numOr(m.dispersion, 0);
+  }
+  return out;
+}
+
+/** Ghi một thuộc tính lên vật liệu thường. Thuộc tính vật liệu không có thì bỏ qua. */
+export function setPlain(mat: Mat, k: string, v: number | string | boolean) {
+  const m = mat as PlainMat;
+  if (k === "color" && typeof v === "string") m.color?.set(v);
+  else if (k === "emissive" && typeof v === "string") m.emissive?.set(v);
+  else if (k === "double" && typeof v === "boolean") {
+    const side = v ? DOUBLE : FRONT;
+    if (m.side !== side) {
+      m.side = side;
+      m.needsUpdate = true;
+    }
+  } else if (k === "opacity" && typeof v === "number") {
+    m.opacity = v;
+    const tr = v < 1;
+    if (m.transparent !== tr) {
+      m.transparent = tr;
+      m.needsUpdate = true;
+    }
+  } else if (typeof v === "number" && typeof (m as unknown as Record<string, unknown>)[k] === "number") {
+    const rec = m as unknown as Record<string, number>;
+    const before = rec[k] ?? 0;
+    rec[k] = v;
+    // các thuộc tính bật / tắt phần đổ bóng (clearcoat, sheen, transmission, dispersion): qua mốc 0 thì biên dịch lại
+    if (["clearcoat", "sheen", "transmission", "dispersion"].includes(k) && (before > 0) !== (v > 0)) m.needsUpdate = true;
+  }
+}
+
+const PLAIN_KEYS = ["color", "roughness", "metalness", "specularIntensity", "clearcoat", "clearcoatRoughness", "sheen", "transmission", "ior", "dispersion", "opacity", "double", "emissive", "emissiveIntensity"];
+
+/** Áp lại cả bộ thông số đã đọc từ readPlain (dùng khi nạp lại mẫu hoặc đặt lại). */
+export function applyPlainValues(mat: Mat, values: PlainValues) {
+  for (const k of PLAIN_KEYS) {
+    const v = values[k];
+    if (v !== undefined) setPlain(mat, k, v);
+  }
+}
+
+const plainBase = new WeakMap<Mat, PlainValues>();
+
+/** Ghi lại thông số gốc của vật liệu thường lúc mới nạp, để nút "Đặt lại" khôi phục đúng. */
+export function snapshotPlain(mat: Mat) {
+  if (!plainBase.has(mat)) plainBase.set(mat, readPlain(mat));
+}
+
+export function resetPlain(mat: Mat) {
+  const base = plainBase.get(mat);
+  if (base) applyPlainValues(mat, base);
 }
 
 /* ---------- ánh sáng môi trường (kính và nước ăn sáng rất mạnh theo hướng đèn) ---------- */
@@ -569,6 +764,7 @@ export function applyLibraryTune(e: TuneEntry, category: TuneKind, raw: unknown)
   if (category === "water" ? e.baseKind !== "water" : e.baseKind === "water") return false;
   const d = (raw && typeof raw === "object" ? raw : {}) as { params?: unknown; densityFactor?: unknown };
   e.kind = category;
+  e.over = {};
   e.params = { ...DEFAULT_PARAMS[category], ...cleanParams(d.params) };
   const f = typeof d.densityFactor === "number" && Number.isFinite(d.densityFactor) ? d.densityFactor : 1;
   e.densityFactor = Math.max(0.4, Math.min(2.5, f));

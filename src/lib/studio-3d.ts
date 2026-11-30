@@ -48,9 +48,11 @@ export type Mat = {
 type Mtx = { elements: ArrayLike<number> };
 type M16 = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
 type V3 = [number, number, number];
-type Obj = {
+export type Obj = {
   isMesh?: boolean;
   name: string;
+  visible?: boolean;
+  children?: Obj[];
   parent?: Obj | null;
   material?: Mat | Mat[];
   geometry?: {
@@ -199,6 +201,86 @@ export function collectParts(root: Obj): { store: PartStore; parts: PartInfo[] }
     store.mats.push(m);
   }
   return { store, parts };
+}
+
+/* ---------- cây Layer (giống Outliner của Blender) ---------- */
+
+export type OutlineKind = "group" | "mesh" | "material";
+
+export type OutlineNode = {
+  /** Khóa duy nhất theo đường đi trong cây (ổn định khi nạp lại cùng một mẫu chai). */
+  key: string;
+  name: string;
+  kind: OutlineKind;
+  /** Chỉ số vật liệu (trong PartStore) của nút này và mọi nút con. */
+  matIds: number[];
+  children: OutlineNode[];
+  /** Đối tượng 3D thật, dùng để ẩn / hiện. Nút vật liệu không có. */
+  obj?: Obj;
+};
+
+const PRETTY: Record<string, string> = {
+  chai: "Chai",
+  nhan: "Nhãn",
+  nap: "Nắp",
+  nuoc: "Nước",
+  label: "Label",
+  cap: "Cap",
+  water: "Water",
+  glass: "Glass",
+  bottle: "Bottle",
+};
+
+/** Tên tệp GLB hay viết không dấu (nhan, nap, nuoc): đổi sang tên dễ đọc, không biết thì giữ nguyên. */
+export function prettyName(name: string): string {
+  const n = name.trim();
+  return PRETTY[fold(n)] ?? n;
+}
+
+/**
+ * Dựng cây Layer từ cấu trúc thật của model: nhóm > mesh > vật liệu.
+ * Bỏ các nhánh không có vật liệu, và gộp những lớp vỏ bọc chỉ có một con (vd. Scene) để cây gọn.
+ * Trả về danh sách nút gốc (các đối tượng cấp trên cùng của chai).
+ */
+export function buildOutline(root: Obj, store: PartStore): OutlineNode[] {
+  const index = new Map<Mat, number>();
+  store.mats.forEach((m, i) => index.set(m, i));
+  const uniq = (a: number[]) => [...new Set(a)];
+
+  const walk = (o: Obj, path: string): OutlineNode | null => {
+    const kids: OutlineNode[] = [];
+    if (o.isMesh && o.material) {
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      ms.forEach((m, i) => {
+        const id = index.get(m);
+        if (id === undefined) return;
+        kids.push({ key: `${path}/m${i}`, name: (m.name ?? "").trim() || `Vật liệu ${id + 1}`, kind: "material", matIds: [id], children: [] });
+      });
+    }
+    (o.children ?? []).forEach((c, i) => {
+      const n = walk(c, `${path}/${i}`);
+      if (n) kids.push(n);
+    });
+    if (!kids.length) return null;
+    return {
+      key: path,
+      name: (o.name ?? "").trim() || (o.isMesh ? "Mesh" : "Nhóm"),
+      kind: o.isMesh ? "mesh" : "group",
+      matIds: uniq(kids.flatMap((k) => k.matIds)),
+      children: kids,
+      obj: o,
+    };
+  };
+
+  let top = walk(root, "r");
+  if (!top) return [];
+  while (top.kind === "group" && top.children.length === 1 && top.children[0]?.kind === "group") top = top.children[0];
+  return top.kind === "group" ? top.children : [top];
+}
+
+/** Ẩn / hiện một đối tượng của cây Layer trong khung 3D. */
+export function setNodeVisible(node: OutlineNode, visible: boolean) {
+  if (node.obj) node.obj.visible = visible;
 }
 
 const fold = (t: string) =>

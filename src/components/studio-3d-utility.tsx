@@ -7,6 +7,7 @@ import {
   EXPORT_SIZES,
   adjustImage,
   applyWater,
+  buildOutline,
   collectParts,
   densityFactor,
   disposeModel,
@@ -20,17 +21,20 @@ import {
   maxRenderSize,
   pointerHitsMeshes,
   prepareImage,
+  prettyName,
   readPose,
   renderToBlob,
   replaceImage,
   resetAllParts,
   restoreImage,
   setLabelHighlight,
+  setNodeVisible,
   setPartColor,
   viewPose,
   webglAvailable,
   type Col,
   type ImageAdjust,
+  type OutlineNode,
   type PartStore,
   type ViewName,
   type Viewer,
@@ -39,26 +43,36 @@ import {
 import {
   DEFAULT_CAP_FINISH,
   KIND_LABEL,
+  PLAIN_FIELDS,
   TONE_LABEL,
   TUNE_FIELDS,
   TUNE_PRESETS,
   applyCapFinish,
   applyLibraryTune,
   applyLight,
+  applyPlainValues,
   applyTune,
   applyTunePreset,
   buildTunes,
   captureTune,
   cleanCapFinish,
   densityFromFactor,
+  extraOverFields,
   readCapFinish,
+  readPlain,
+  resetPlain,
   resetTune,
+  setPlain,
   setTuneKind,
+  setTuneOver,
   setTuneParam,
   setWaterQuick,
+  snapshotPlain,
   tuneInfo,
   type CapFinish,
   type LightState,
+  type PlainInfo,
+  type PlainValues,
   type ToneName,
   type TuneEntry,
   type TuneInfo,
@@ -771,12 +785,14 @@ function TuneSliders({ info, keys, onParam }: { info: TuneInfo; keys: [string, s
 function TunePanel({
   info,
   onParam,
+  onOver,
   onKind,
   onPreset,
   onReset,
 }: {
   info: TuneInfo;
   onParam: (id: number, k: string, v: number | string | boolean) => void;
+  onOver: (id: number, k: string, v: number) => void;
   onKind: (id: number, kind: TuneKind) => void;
   onPreset: (id: number, index: number) => void;
   onReset: (id: number) => void;
@@ -784,6 +800,7 @@ function TunePanel({
   const fields = TUNE_FIELDS[info.kind].filter((f) => !f.when || f.when(info.params));
   const groups = [...new Set(fields.map((f) => f.group))];
   const presets = TUNE_PRESETS[info.kind];
+  const extra = extraOverFields(info.kind);
   return (
     <BPanel title={info.name} aside={<span className="shrink-0 rounded bg-slate-100 px-1.5 py-px text-[10.5px] font-normal text-slate-600">{KIND_LABEL[info.kind]}</span>}>
       {info.canSwitch && (
@@ -851,10 +868,281 @@ function TunePanel({
         </BPanel>
       ))}
 
+      {extra.length > 0 && (
+        <BPanel title="Thuộc tính chung" nested defaultOpen={false}>
+          {extra.map((f) => {
+            const step = f.step ?? 0.01;
+            const val = info.over[f.k] ?? info.live[f.k] ?? f.min ?? 0;
+            return <BSlider key={f.k} label={f.label} value={val} min={f.min ?? 0} max={f.max ?? 1} step={step} display={fmt(val, step)} onChange={(v) => onOver(info.id, f.k, v)} />;
+          })}
+        </BPanel>
+      )}
+
       <button type="button" onClick={() => onReset(info.id)} className={B_BTN}>
         Đặt lại
       </button>
     </BPanel>
+  );
+}
+
+/* ---------- bảng vật liệu cho nắp, nhãn và mọi vật liệu thường khác ---------- */
+
+function PlainPanel({
+  info,
+  onParam,
+  onReset,
+  onAlign,
+}: {
+  info: PlainInfo;
+  onParam: (id: number, k: string, v: number | string | boolean) => void;
+  onReset: (id: number) => void;
+  onAlign?: () => void;
+}) {
+  const physical = info.values.physical === true;
+  const fields = PLAIN_FIELDS.filter((f) => !f.when || f.when(info.values));
+  const groups = [...new Set(fields.map((f) => f.group))];
+  return (
+    <BPanel title={info.name} aside={<span className="shrink-0 rounded bg-slate-100 px-1.5 py-px text-[10.5px] font-normal text-slate-600">{physical ? "Physical" : "Cơ bản"}</span>}>
+      {!physical && <p className="text-[11px] leading-4 text-slate-400">Vật liệu cơ bản: chưa có lớp bóng, sheen và xuyên sáng.</p>}
+      {onAlign && (
+        <button type="button" onClick={onAlign} className={B_BTN}>
+          Căn / thay ảnh nhãn
+        </button>
+      )}
+      {groups.map((g, gi) => (
+        <BPanel key={g} title={g} nested defaultOpen={gi === 0}>
+          {fields
+            .filter((f) => f.group === g)
+            .map((f) => {
+              if (f.type === "color") {
+                const hex = typeof info.values[f.k] === "string" ? (info.values[f.k] as string) : "#ffffff";
+                return (
+                  <BRow key={f.k} label={f.label}>
+                    <label title={f.label} style={{ backgroundColor: hex }} className="relative block h-6 w-full cursor-pointer overflow-hidden rounded-[5px] border border-slate-300">
+                      <span className="sr-only">{f.label}</span>
+                      <input type="color" value={hex} onChange={(e) => onParam(info.id, f.k, e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+                    </label>
+                  </BRow>
+                );
+              }
+              if (f.type === "check") {
+                return <BCheck key={f.k} label={f.label} checked={!!info.values[f.k]} onChange={(v) => onParam(info.id, f.k, v)} />;
+              }
+              const step = f.step ?? 0.01;
+              const val = typeof info.values[f.k] === "number" ? (info.values[f.k] as number) : (f.min ?? 0);
+              return <BSlider key={f.k} label={f.label} value={val} min={f.min ?? 0} max={f.max ?? 1} step={step} display={fmt(val, step)} onChange={(v) => onParam(info.id, f.k, v)} />;
+            })}
+        </BPanel>
+      ))}
+      <button type="button" onClick={() => onReset(info.id)} className={B_BTN}>
+        Đặt lại
+      </button>
+    </BPanel>
+  );
+}
+
+/**
+ * Bảng Vật liệu dùng chung cho mọi thành phần chọn từ Layer.
+ * Nước / nhựa / thủy tinh đi qua công thức riêng của chúng (kèm mục Thuộc tính chung),
+ * nắp / nhãn và các vật liệu thường khác chỉnh trực tiếp. Nút chọn nhiều vật liệu (vd. Nắp có 2 lớp) thì chọn từng vật liệu ở hàng "Vật liệu".
+ */
+function MaterialInspector({
+  hasSelection,
+  matIds,
+  matNames,
+  activeId,
+  onPick,
+  tune,
+  plain,
+  onTuneParam,
+  onTuneOver,
+  onTuneKind,
+  onTunePreset,
+  onTuneReset,
+  onPlainParam,
+  onPlainReset,
+  onAlign,
+}: {
+  hasSelection: boolean;
+  matIds: number[];
+  matNames: string[];
+  activeId: number | null;
+  onPick: (id: number) => void;
+  tune: TuneInfo | null;
+  plain: PlainInfo | null;
+  onTuneParam: (id: number, k: string, v: number | string | boolean) => void;
+  onTuneOver: (id: number, k: string, v: number) => void;
+  onTuneKind: (id: number, kind: TuneKind) => void;
+  onTunePreset: (id: number, index: number) => void;
+  onTuneReset: (id: number) => void;
+  onPlainParam: (id: number, k: string, v: number | string | boolean) => void;
+  onPlainReset: (id: number) => void;
+  onAlign?: () => void;
+}) {
+  if (!hasSelection || activeId === null) {
+    return <p className="rounded-lg border border-dashed border-slate-300 px-3 py-5 text-center text-[12px] leading-5 text-slate-500">Chọn một thành phần trong Layer ở trên để chỉnh vật liệu.</p>;
+  }
+  return (
+    <>
+      {matIds.length > 1 && (
+        <div className="mb-2">
+          <BSeg label="Vật liệu" value={activeId} options={matIds.map((id) => ({ value: id, label: matNames[id] ?? `#${id + 1}`, title: matNames[id] }))} onChange={onPick} />
+        </div>
+      )}
+      {tune ? (
+        <TunePanel key={tune.id} info={tune} onParam={onTuneParam} onOver={onTuneOver} onKind={onTuneKind} onPreset={onTunePreset} onReset={onTuneReset} />
+      ) : plain ? (
+        <PlainPanel key={plain.id} info={plain} onParam={onPlainParam} onReset={onPlainReset} onAlign={onAlign} />
+      ) : null}
+    </>
+  );
+}
+
+/* ---------- Layer: cây thành phần của chai (kiểu Outliner của Blender) ---------- */
+
+function OutlineIcon({ kind }: { kind: "root" | OutlineNode["kind"] }) {
+  const common = { viewBox: "0 0 24 24", className: "h-3.5 w-3.5 shrink-0", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  if (kind === "material")
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="8" />
+        <path d="M7.5 9.5c2-2.4 6-2.9 9-1" />
+      </svg>
+    );
+  if (kind === "mesh")
+    return (
+      <svg {...common}>
+        <path d="M12 4 20.5 19h-17Z" />
+      </svg>
+    );
+  if (kind === "root")
+    return (
+      <svg {...common}>
+        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+      </svg>
+    );
+  return (
+    <svg {...common}>
+      <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z" />
+      <path d="m4 7.5 8 4.5 8-4.5M12 12v9" />
+    </svg>
+  );
+}
+
+function Outliner({
+  title,
+  nodes,
+  selKey,
+  activeMat,
+  hidden,
+  onSelect,
+  onToggle,
+}: {
+  title: string;
+  nodes: OutlineNode[];
+  selKey: string | null;
+  activeMat: number | null;
+  hidden: Set<string>;
+  onSelect: (n: OutlineNode) => void;
+  onToggle: (n: OutlineNode) => void;
+}) {
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  // mặc định: gốc mở sẵn (thấy các thành phần), các cấp sâu hơn thu gọn
+  const isOpen = (key: string, depth: number) => open[key] ?? depth < 1;
+  const toggle = (key: string, depth: number) => setOpen((o) => ({ ...o, [key]: !(o[key] ?? depth < 1) }));
+  const chevron = (on: boolean) => (
+    <svg viewBox="0 0 24 24" className={`h-3 w-3 transition ${on ? "rotate-90" : ""}`} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m9 6 6 6-6 6" />
+    </svg>
+  );
+
+  const renderRow = (n: OutlineNode, depth: number, dim: boolean): ReactNode => {
+    const kids = n.children.length > 0;
+    const expanded = kids && isOpen(n.key, depth);
+    const on = selKey === n.key;
+    const off = hidden.has(n.key);
+    const faded = dim || off;
+    const act = !on && n.kind === "material" && n.matIds[0] === activeMat;
+    return (
+      <li key={n.key}>
+        <div
+          className={`flex h-6 items-center rounded-[5px] pr-0.5 text-[12px] transition ${on ? "bg-black text-white" : act ? "bg-slate-200 text-slate-950" : "text-slate-800 hover:bg-slate-100"}`}
+          style={{ paddingLeft: depth * 12 }}
+        >
+          {kids ? (
+            <button type="button" aria-label={expanded ? "Thu gọn" : "Mở rộng"} aria-expanded={expanded} onClick={() => toggle(n.key, depth)} className="grid h-6 w-5 shrink-0 place-items-center opacity-70 hover:opacity-100">
+              {chevron(expanded)}
+            </button>
+          ) : (
+            <span className="w-5 shrink-0" aria-hidden="true" />
+          )}
+          <button
+            type="button"
+            aria-pressed={on}
+            title={n.name}
+            onClick={() => onSelect(n)}
+            className={`flex h-6 min-w-0 flex-1 items-center gap-1.5 text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60 ${faded ? "opacity-45" : ""}`}
+          >
+            <OutlineIcon kind={n.kind} />
+            <span className="min-w-0 truncate">{n.kind === "material" ? n.name : prettyName(n.name)}</span>
+          </button>
+          {n.obj && (
+            <button type="button" aria-label={off ? "Hiện thành phần" : "Ẩn thành phần"} aria-pressed={!off} title={off ? "Hiện" : "Ẩn"} onClick={() => onToggle(n)} className="grid h-6 w-6 shrink-0 place-items-center opacity-70 hover:opacity-100">
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {off ? (
+                  <>
+                    <path d="M3 3l18 18" />
+                    <path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1" />
+                  </>
+                ) : (
+                  <>
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </>
+                )}
+              </svg>
+            </button>
+          )}
+        </div>
+        {expanded && <ul>{n.children.map((c) => renderRow(c, depth + 1, faded))}</ul>}
+      </li>
+    );
+  };
+
+  if (nodes.length === 0) return null;
+  const rootOpen = open.__root ?? true;
+  return (
+    <div className="shrink-0 border-b border-slate-200 bg-white">
+      <button
+        type="button"
+        aria-expanded={panelOpen}
+        onClick={() => setPanelOpen((o) => !o)}
+        className="flex h-8 w-full items-center gap-1.5 px-2.5 text-[12px] font-semibold text-slate-900 hover:bg-slate-50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60"
+      >
+        <span className="text-slate-400">{chevron(panelOpen)}</span>
+        Layer
+      </button>
+      {panelOpen && (
+        <ul aria-label="Layer" className="max-h-28 overflow-y-auto px-2 pb-2 lg:max-h-60 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
+          <li>
+            <button
+              type="button"
+              aria-expanded={rootOpen}
+              onClick={() => setOpen((o) => ({ ...o, __root: !(o.__root ?? true) }))}
+              className="flex h-6 w-full items-center rounded-[5px] pr-1 text-left text-[12px] font-medium text-slate-900 hover:bg-slate-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60"
+            >
+              <span className="grid h-6 w-5 shrink-0 place-items-center opacity-70">{chevron(rootOpen)}</span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <OutlineIcon kind="root" />
+                <span className="truncate">{title}</span>
+              </span>
+            </button>
+            {rootOpen && <ul>{nodes.map((n) => renderRow(n, 1, false))}</ul>}
+          </li>
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -899,6 +1187,8 @@ export function Studio3DUtility() {
   const labelMeshesRef = useRef<ReturnType<typeof labelMeshes> | null>(null);
   const hoverRef = useRef(false);
   const openDialogRef = useRef<() => void>(() => {});
+  const activeMatRef = useRef<number | null>(null); // vật liệu đang chỉnh ở bảng Vật liệu (đọc được trong hàm async)
+  const plainKeepRef = useRef<Map<number, PlainValues>>(new Map()); // chỉnh tay vật liệu thường, giữ khi nạp lại cùng mẫu
 
   const [modelId, setModelId] = useState<string>(STUDIO_MODELS[0]?.id ?? "");
   const [phase, setPhase] = useState<Phase>("loading");
@@ -962,6 +1252,16 @@ export function Studio3DUtility() {
   const [showAxes, setShowAxes] = useState(true);
   const showGridRef = useRef(true);
   const [matTab, setMatTab] = useState<"water" | "body" | "cap" | "label">("water");
+
+  // Layer (cây thành phần kiểu Blender) và vật liệu đang chỉnh
+  const [outline, setOutline] = useState<OutlineNode[]>([]);
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
+  const [selKey, setSelKey] = useState<string | null>(null);
+  const [selMatIds, setSelMatIds] = useState<number[]>([]);
+  const [activeMat, setActiveMat] = useState<number | null>(null);
+  const [matNames, setMatNames] = useState<string[]>([]);
+  const [labelMatIds, setLabelMatIds] = useState<number[]>([]);
+  const [plainInfo, setPlainInfo] = useState<PlainInfo | null>(null);
   const [frameScale, setFrameScale] = useState(0.8); // cạnh khung vuông / cạnh ngắn của khung nhìn
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
 
@@ -1005,6 +1305,17 @@ export function Studio3DUtility() {
 
   const canCopy = typeof ClipboardItem !== "undefined" && !!navigator.clipboard?.write;
   const say = useCallback((msg: string) => setNotice(msg), []);
+
+  /** Đọc lại thông số vật liệu thường đang chỉnh (nước / nhựa / thủy tinh thì lấy từ danh sách tunes). */
+  const refreshPlain = useCallback((id: number | null) => {
+    const store = storeRef.current;
+    const m = id !== null && store ? store.mats[id] : undefined;
+    if (id === null || !m || tunesRef.current.some((t) => t.id === id)) {
+      setPlainInfo(null);
+      return;
+    }
+    setPlainInfo({ id, name: (m.name ?? "").trim() || "Vật liệu", values: readPlain(m) });
+  }, []);
 
   useEffect(() => {
     if (!notice) return;
@@ -1058,7 +1369,7 @@ export function Studio3DUtility() {
       // nạp lại cùng một mẫu (ví dụ đổi HDRI): giữ các chỉnh vật liệu, màu nước, màu nắp đã làm
       const same = lastModelIdRef.current === model.id;
       const keepTunes = same
-        ? tunesRef.current.map((e) => ({ id: e.id, baseKind: e.baseKind, kind: e.kind, params: { ...e.params }, df: e.densityFactor }))
+        ? tunesRef.current.map((e) => ({ id: e.id, baseKind: e.baseKind, kind: e.kind, params: { ...e.params }, df: e.densityFactor, over: { ...e.over } }))
         : [];
       const keepCap = same ? capKeepRef.current : null;
       const keepWater = same ? { ...waterKeepRef.current } : { touched: false, density: 0.5 };
@@ -1150,9 +1461,12 @@ export function Studio3DUtility() {
           e.kind = k.kind;
           e.params = k.params;
           e.densityFactor = k.df;
+          e.over = k.over;
           applyTune(e);
         }
         setTunes(tunesRef.current.map(tuneInfo));
+        // thông số gốc của vật liệu thường (nắp, nhãn...) để nút "Đặt lại" khôi phục đúng
+        for (const m of store.mats) if (!tunesRef.current.some((t) => t.mat === m)) snapshotPlain(m);
         const waterMat = store.mats.find((m) => m.userData?.rvKind === "water");
         labelIdsRef.current = findPartIds(store, model.labelMesh, /label|nhan|sleeve/);
         capIdsRef.current = findPartIds(store, model.capMesh, /(^|[^a-z])(cap|nap|lid)([^a-z]|$)/);
@@ -1185,6 +1499,25 @@ export function Studio3DUtility() {
           setCapTouched(true);
         }
         lastModelIdRef.current = model.id;
+
+        // cây Layer + vật liệu đang chọn (cùng mẫu thì giữ lựa chọn và các chỉnh tay)
+        if (same) {
+          for (const [id, vals] of plainKeepRef.current) {
+            const pm = store.mats[id];
+            if (pm) applyPlainValues(pm, vals);
+          }
+        } else {
+          plainKeepRef.current = new Map();
+          activeMatRef.current = null;
+          setSelKey(null);
+          setSelMatIds([]);
+          setActiveMat(null);
+        }
+        setOutline(buildOutline(v.root, store));
+        setHidden(new Set());
+        setMatNames(store.mats.map((m) => (m.name ?? "").trim() || "Vật liệu"));
+        setLabelMatIds([...labelIdsRef.current]);
+        refreshPlain(activeMatRef.current);
 
         // giữ nguyên nền / độ sáng / tự xoay đã chọn, và nhãn người dùng đã tải
         const s = settings.current;
@@ -1222,7 +1555,7 @@ export function Studio3DUtility() {
         setPhase("error");
       }
     },
-    [applyBackground, teardown],
+    [applyBackground, refreshPlain, teardown],
   );
 
   useEffect(() => {
@@ -1363,6 +1696,72 @@ export function Studio3DUtility() {
       }
     });
 
+  const changeTuneOver = (id: number, k: string, value: number) => withTune(id, (e) => setTuneOver(e, k, value));
+
+  /* ----- Layer: bấm một thành phần thì nhảy sang tab Vật liệu và chỉnh vật liệu của nó ----- */
+
+  const chooseMat = (id: number | null) => {
+    activeMatRef.current = id;
+    setActiveMat(id);
+    refreshPlain(id);
+  };
+
+  const selectNode = (node: OutlineNode) => {
+    setSelKey(node.key);
+    setSelMatIds(node.matIds);
+    setTab("material");
+    const cur = activeMatRef.current;
+    chooseMat(cur !== null && node.matIds.includes(cur) ? cur : (node.matIds[0] ?? null));
+  };
+
+  const toggleHidden = (node: OutlineNode) => {
+    const wasHidden = hidden.has(node.key);
+    setNodeVisible(node, wasHidden);
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (wasHidden) next.delete(node.key);
+      else next.add(node.key);
+      return next;
+    });
+  };
+
+  /** Bảng "Cap" bên trái đọc lại từ vật liệu thật sau khi nắp bị chỉnh ở nơi khác. */
+  const syncCapPanel = (id: number) => {
+    const m = storeRef.current?.mats[id];
+    if (!m || !capIdsRef.current.includes(id)) return;
+    const f = readCapFinish(m);
+    setCapFinish(f);
+    setCapHex(f.color);
+  };
+
+  const changePlain = (id: number, k: string, value: number | string | boolean) => {
+    const m = storeRef.current?.mats[id];
+    if (!m) return;
+    setPlain(m, k, value);
+    plainKeepRef.current.set(id, readPlain(m));
+    refreshPlain(id);
+    if (capIdsRef.current.includes(id)) {
+      setCapTouched(true);
+      clearActive("cap");
+      syncCapPanel(id);
+    }
+  };
+
+  const resetPlainOne = (id: number) => {
+    const m = storeRef.current?.mats[id];
+    if (!m) return;
+    resetPlain(m);
+    plainKeepRef.current.delete(id);
+    refreshPlain(id);
+    syncCapPanel(id);
+  };
+
+  /** Nắp vừa được chỉnh bằng bảng "Cap" / thư viện: bỏ chỉnh tay cũ của vật liệu nắp và cập nhật bảng Vật liệu. */
+  const afterCapEdit = () => {
+    for (const id of capIdsRef.current) plainKeepRef.current.delete(id);
+    refreshPlain(activeMat);
+  };
+
   /* ----- màu nắp ----- */
 
   const changeCap = (hex: string) => {
@@ -1374,6 +1773,7 @@ export function Studio3DUtility() {
     if (store) for (const id of capIdsRef.current) setPartColor(store, id, hex);
     setCapFinish((f) => ({ ...f, color: hex }));
     if (capFinishKeepRef.current) capFinishKeepRef.current = { ...capFinishKeepRef.current, color: hex };
+    afterCapEdit();
   };
 
   const resetCap = () => {
@@ -1387,6 +1787,7 @@ export function Studio3DUtility() {
     capKeepRef.current = null;
     capFinishKeepRef.current = null;
     clearActive("cap");
+    afterCapEdit();
   };
 
   /* ----- thư viện vật liệu (mẫu Admin chỉnh sẵn) ----- */
@@ -1438,6 +1839,7 @@ export function Studio3DUtility() {
       setCapTouched(true);
       capKeepRef.current = patch.color;
     }
+    afterCapEdit();
   };
 
   const applyPreset = (p: StudioPreset) => {
@@ -1455,6 +1857,7 @@ export function Studio3DUtility() {
       setCapTouched(true);
       capKeepRef.current = f.color;
       capFinishKeepRef.current = f;
+      afterCapEdit();
     } else {
       const cat = p.category;
       const targets = tunesRef.current.filter((e) => (cat === "water" ? e.baseKind === "water" : e.baseKind !== "water"));
@@ -1807,6 +2210,17 @@ export function Studio3DUtility() {
       applyCapFinish(store.mats, capIdsRef.current, capBaseRef.current);
       setCapFinish(capBaseRef.current);
     }
+    for (const m of store.mats) resetPlain(m);
+    plainKeepRef.current = new Map();
+    const showAll = (ns: OutlineNode[]) => {
+      for (const n of ns) {
+        setNodeVisible(n, true);
+        showAll(n.children);
+      }
+    };
+    showAll(outline);
+    setHidden(new Set());
+    refreshPlain(activeMat);
     setActivePreset({});
     waterKeepRef.current = { touched: false, density: 0.5 };
     const defaultBg = BG_COLORS[0] ?? "#ffffff";
@@ -1881,7 +2295,7 @@ export function Studio3DUtility() {
     { id: "library", label: "Materials", icon: <LibraryIcon className="h-[18px] w-[18px]" /> },
     { id: "bg", label: "Nền", icon: <SquareDashedIcon className="h-[18px] w-[18px]" /> },
     { id: "light", label: "Sáng", icon: <SunIcon className="h-[18px] w-[18px]" /> },
-    ...(tunes.length > 0 ? [{ id: "material" as const, label: "Vật liệu", icon: <LayersIcon className="h-[18px] w-[18px]" /> }] : []),
+    { id: "material", label: "Vật liệu", icon: <LayersIcon className="h-[18px] w-[18px]" /> },
     { id: "export", label: "Xuất", icon: <DownloadIcon className="h-[18px] w-[18px]" /> },
   ];
   const tabs = ready ? allTabs : allTabs.slice(0, 1);
@@ -2274,7 +2688,11 @@ export function Studio3DUtility() {
           })}
         </nav>
 
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-2.5 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {ready && cur !== "library" && (
+            <Outliner title={active?.name ?? "Chai"} nodes={outline} selKey={selKey} activeMat={activeMat} hidden={hidden} onSelect={selectNode} onToggle={toggleHidden} />
+          )}
+          <div className="min-h-0 flex-1 overflow-y-auto p-2.5 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
           {cur !== "library" && (
             <div className="mb-2 flex h-8 items-center gap-2 rounded-lg bg-slate-100 px-2.5 text-[12px] text-slate-900">
               <span className="shrink-0 text-slate-500 [&>svg]:h-4 [&>svg]:w-4">{tabs.find((t) => t.id === cur)?.icon}</span>
@@ -2386,7 +2804,25 @@ export function Studio3DUtility() {
             </>
           )}
 
-          {ready && cur === "material" && tunes.map((t) => <TunePanel key={t.id} info={t} onParam={changeTuneParam} onKind={changeTuneKind} onPreset={changeTunePreset} onReset={resetTuneOne} />)}
+          {ready && cur === "material" && (
+            <MaterialInspector
+              hasSelection={selKey !== null}
+              matIds={selMatIds}
+              matNames={matNames}
+              activeId={activeMat}
+              onPick={chooseMat}
+              tune={tunes.find((t) => t.id === activeMat) ?? null}
+              plain={plainInfo}
+              onTuneParam={changeTuneParam}
+              onTuneOver={changeTuneOver}
+              onTuneKind={changeTuneKind}
+              onTunePreset={changeTunePreset}
+              onTuneReset={resetTuneOne}
+              onPlainParam={changePlain}
+              onPlainReset={resetPlainOne}
+              onAlign={activeMat !== null && labelMatIds.includes(activeMat) ? openLabelDialog : undefined}
+            />
+          )}
 
           {ready && cur === "export" && (
             <>
@@ -2409,6 +2845,7 @@ export function Studio3DUtility() {
               </BPanel>
             </>
           )}
+          </div>
         </div>
       </section>
 
