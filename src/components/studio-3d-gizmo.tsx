@@ -39,7 +39,8 @@ export function AxisGizmo({ getViewer, onPick, size = 96 }: { getViewer: () => V
       ctx.clearRect(0, 0, size, size);
       const v = getViewer();
       if (!v) return;
-      const e = v.camera.matrixWorld.elements;
+      const el = v.camera.matrixWorld.elements;
+      const e = (i: number) => el[i] ?? 0;
       const R = size * 0.3;
       const cx = size / 2;
       const cy = size / 2;
@@ -47,9 +48,9 @@ export function AxisGizmo({ getViewer, onPick, size = 96 }: { getViewer: () => V
       for (const a of AXES) {
         for (const sign of [1, -1]) {
           const d: AxisDir = [a.dir[0] * sign, a.dir[1] * sign, a.dir[2] * sign];
-          const sx = d[0] * e[0] + d[1] * e[1] + d[2] * e[2];
-          const sy = d[0] * e[4] + d[1] * e[5] + d[2] * e[6];
-          const depth = d[0] * e[8] + d[1] * e[9] + d[2] * e[10];
+          const sx = d[0] * e(0) + d[1] * e(1) + d[2] * e(2);
+          const sy = d[0] * e(4) + d[1] * e(5) + d[2] * e(6);
+          const depth = d[0] * e(8) + d[1] * e(9) + d[2] * e(10);
           list.push({ key: a.id + (sign > 0 ? "+" : "-"), label: a.label, color: a.color, dir: d, positive: sign > 0, sx: cx + sx * R, sy: cy - sy * R, depth, r: sign > 0 ? 9 : 6 });
         }
       }
