@@ -1251,7 +1251,7 @@ export function Studio3DUtility() {
                 </label>
                 {(exportTransparent || bgTransparent) && (
                   <p className="-mt-2 text-xs leading-5 text-slate-400">
-                    Kính và nước trong suốt sẽ trông đúng nhất khi đặt lên nền sáng hoặc nền gần giống nền bạn đang xem. Mở ảnh trên nền đen sẽ thấy tối hơn trên web.
+                    Chỉ ẩn phần nền bên ngoài chai. Bên trong chai, kể cả chỗ nhìn xuyên qua kính và nước, hiện nền trắng như bình thường.
                   </p>
                 )}
                 <button type="button" disabled={exporting !== null} onClick={() => void doExport("save")} className={`${btnPrimary} w-full`}>

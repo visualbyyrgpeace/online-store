@@ -497,58 +497,90 @@ export function maxRenderSize(v: Viewer): number {
   return Math.min(v.renderer.capabilities.maxTextureSize, rb, vp[0] ?? Infinity, vp[1] ?? Infinity);
 }
 
-/* ---------- nền trong suốt: tách alpha từ hai lần render (nền đen và nền trắng) ---------- */
+/* ---------- nền trong suốt: chỉ cắt bỏ phần nền bên ngoài hình dáng chai ---------- */
 
 /**
- * Cùng một cảnh render trên nền đen (b) và nền trắng (w) cho ra độ trong suốt thật của từng điểm ảnh:
- * chỗ đặc hai ảnh giống nhau (alpha 1), chỗ trong suốt hai ảnh khác nhau đúng bằng nền.
- * Tính ngay trên giá trị sRGB 8-bit vì trình xem ảnh và trình duyệt cũng trộn PNG trong không gian này:
- * nhờ vậy ảnh đặt trên nền đen hoặc nền trắng cho ra đúng như lúc render, không bị tối xỉn ở vùng kính, nước.
+ * Ghép ảnh render trên nền trắng (color) với mặt nạ hình dáng chai (mask, trắng = có chai, đen = nền).
+ * Ngoài chai: trong suốt hoàn toàn. Trong chai: giữ đúng như render trên nền trắng, kể cả chỗ nhìn xuyên qua
+ * kính và nước (không làm mờ xuyên thấu). Riêng viền răng cưa được tách khỏi nền trắng để không bị viền trắng.
  * Kết quả ghi vào o (RGBA, alpha thẳng, không nhân trước).
  */
-export function matteRows(b: Uint8ClampedArray, w: Uint8ClampedArray, o: Uint8ClampedArray) {
-  for (let i = 0; i + 3 < b.length; i += 4) {
-    const br = b[i] ?? 0;
-    const bg = b[i + 1] ?? 0;
-    const bb = b[i + 2] ?? 0;
-    const diff = (w[i] ?? 0) - br + ((w[i + 1] ?? 0) - bg) + ((w[i + 2] ?? 0) - bb);
-    // Vệt phản chiếu trên kính trong (alpha thấp) sáng hơn cả alpha: PNG thường không biểu diễn được nên sẽ bị mờ đi.
-    // Nâng alpha lên bằng kênh sáng nhất của ảnh nền đen để giữ nguyên độ sáng vệt sáng.
-    const a = Math.min(1, Math.max(0, 1 - diff / (3 * 255), Math.max(br, bg, bb) / 255));
-    const a8 = Math.round(a * 255);
-    if (a8 < 1) {
+export function cutoutRows(color: Uint8ClampedArray, mask: Uint8ClampedArray, o: Uint8ClampedArray) {
+  for (let i = 0; i + 3 < color.length; i += 4) {
+    const m = mask[i] ?? 0;
+    if (m < 1) {
       o[i] = 0;
       o[i + 1] = 0;
       o[i + 2] = 0;
       o[i + 3] = 0;
       continue;
     }
-    const inv = 255 / a8; // chia theo alpha đã làm tròn để trộn lại trên nền đen khớp đúng ảnh render
-    o[i] = Math.min(255, Math.round(br * inv));
-    o[i + 1] = Math.min(255, Math.round(bg * inv));
-    o[i + 2] = Math.min(255, Math.round(bb * inv));
-    o[i + 3] = a8;
+    if (m >= 254) {
+      o[i] = color[i] ?? 0;
+      o[i + 1] = color[i + 1] ?? 0;
+      o[i + 2] = color[i + 2] ?? 0;
+      o[i + 3] = 255;
+      continue;
+    }
+    const c = m / 255;
+    const k = 255 * (1 - c); // phần nền trắng lẫn vào điểm ảnh viền
+    for (let j = 0; j < 3; j++) {
+      const v = ((color[i + j] ?? 0) - k) / c;
+      o[i + j] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+    }
+    o[i + 3] = m;
   }
 }
 
-function matteCanvas(black: HTMLCanvasElement, white: HTMLCanvasElement, W: number, H: number): HTMLCanvasElement {
-  const bctx = black.getContext("2d");
-  const wctx = white.getContext("2d");
+function cutoutCanvas(color: HTMLCanvasElement, mask: HTMLCanvasElement, W: number, H: number): HTMLCanvasElement {
+  const cctx = color.getContext("2d");
+  const mctx = mask.getContext("2d");
   const out = document.createElement("canvas");
   out.width = W;
   out.height = H;
   const octx = out.getContext("2d");
-  if (!bctx || !wctx || !octx) throw new Error("Không tạo được ảnh nền trong suốt.");
+  if (!cctx || !mctx || !octx) throw new Error("Không tạo được ảnh nền trong suốt.");
   const STRIP = 256; // xử lý từng dải để không tốn bộ nhớ ở cỡ 4096
   for (let y = 0; y < H; y += STRIP) {
     const h = Math.min(STRIP, H - y);
-    const b = bctx.getImageData(0, y, W, h);
-    const w = wctx.getImageData(0, y, W, h);
+    const c = cctx.getImageData(0, y, W, h);
+    const m = mctx.getImageData(0, y, W, h);
     const o = octx.createImageData(W, h);
-    matteRows(b.data, w.data, o.data);
+    cutoutRows(c.data, m.data, o.data);
     octx.putImageData(o, 0, y);
   }
   return out;
+}
+
+type MaskMaterial = {
+  color: { setRGB(r: number, g: number, b: number): unknown };
+  emissive: { setRGB(r: number, g: number, b: number): unknown };
+  emissiveIntensity: number;
+  roughness: number;
+  metalness: number;
+  side: number;
+  toneMapped: boolean;
+  dispose(): void;
+};
+
+/** Vật liệu phát sáng trắng thuần, không đổ bóng, không tone mapping: chai hiện thành hình trắng trên nền đen. */
+function createMaskMaterial(v: Viewer): MaskMaterial | null {
+  const found: { ctor: (new () => MaskMaterial) | null } = { ctor: null };
+  v.root.traverse((o) => {
+    if (found.ctor || !o.isMesh || !o.material) return;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (m) found.ctor = m.constructor as unknown as new () => MaskMaterial;
+  });
+  if (!found.ctor) return null;
+  const mat = new found.ctor();
+  mat.color.setRGB(0, 0, 0);
+  mat.emissive.setRGB(1, 1, 1);
+  mat.emissiveIntensity = 1;
+  mat.roughness = 1;
+  mat.metalness = 0;
+  mat.side = 2; // DoubleSide
+  mat.toneMapped = false;
+  return mat;
 }
 
 /**
@@ -591,13 +623,13 @@ export async function renderToBlob(
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
 
-    // Nền trong suốt: nếu render thẳng với clear alpha 0, three.js ép lớp nhìn xuyên của kính và nước
-    // lấy nền trắng nửa trong nên chai bị trắng đục. Thay vào đó render trên nền đen và nền trắng rồi tách alpha.
+    // Nền trong suốt: chỉ cắt bỏ phần nền bên ngoài hình dáng chai. Bên trong chai (kể cả chỗ nhìn xuyên qua
+    // kính và nước) giữ đúng như render trên nền trắng, không làm mờ xuyên thấu.
+    // (Render thẳng với nền alpha 0 thì three.js ép lớp nhìn xuyên lấy nền trắng nửa trong làm chai bị trắng đục.)
     const matting = transparent || !bgVisible;
     // Cộng dồn nhiều lần render với camera lệch dưới 1 pixel rồi lấy trung bình (khử răng cưa, làm mềm vệt sáng).
-    // Ở cỡ 4096 chỉ cộng dồn tối đa 8 lần; nền trong suốt cần 2 lượt nên mỗi lượt dùng một nửa.
-    const total = Math.max(1, Math.min(samples, longEdge >= 4096 ? 8 : 16));
-    const m = matting ? Math.max(1, Math.ceil(total / 2)) : total;
+    // Ở cỡ 4096 chỉ cộng dồn tối đa 8 lần.
+    const m = Math.max(1, Math.min(samples, longEdge >= 4096 ? 8 : 16));
 
     const pass = (): HTMLCanvasElement => {
       const out = document.createElement("canvas");
@@ -638,12 +670,25 @@ export async function renderToBlob(
 
     let result: HTMLCanvasElement;
     if (matting) {
+      // Mặt phẳng đổ bóng dưới chai tự ẩn khi nền không có màu (xem onBeforeRender của scene trong viewer.js).
       scene.background = null;
-      renderer.setClearColor(0x000000, 1);
-      const onBlack = pass();
       renderer.setClearColor(0xffffff, 1);
-      const onWhite = pass();
-      result = matteCanvas(onBlack, onWhite, W, H);
+      const color = pass();
+      const mask = createMaskMaterial(v);
+      if (!mask) throw new Error("Không tạo được ảnh nền trong suốt.");
+      const sc = scene as unknown as { overrideMaterial: unknown; environmentIntensity: number };
+      const prevOverride = sc.overrideMaterial;
+      const prevEnv = sc.environmentIntensity;
+      try {
+        sc.overrideMaterial = mask;
+        sc.environmentIntensity = 0; // không để phản chiếu môi trường làm lệch mặt nạ
+        renderer.setClearColor(0x000000, 1);
+        result = cutoutCanvas(color, pass(), W, H);
+      } finally {
+        sc.overrideMaterial = prevOverride;
+        sc.environmentIntensity = prevEnv;
+        mask.dispose();
+      }
     } else {
       scene.background = bgColor;
       renderer.setClearColor(bgColor, 1);
