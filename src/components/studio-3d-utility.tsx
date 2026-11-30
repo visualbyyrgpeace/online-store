@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import {
   DEFAULT_ADJUST,
@@ -55,6 +56,7 @@ import {
 import { STUDIO_BRAND, STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
 import { validateImageFile } from "@/utils/image";
 import {
+  ChevronLeftIcon,
   CopyImageIcon,
   CubeIcon,
   DownloadIcon,
@@ -461,6 +463,19 @@ export function Studio3DUtility() {
   useEffect(() => {
     settings.current = { bgHex, bgTransparent, exposure, autoRotate, adjust, lite };
   }, [bgHex, bgTransparent, exposure, autoRotate, adjust, lite]);
+
+  // Toàn màn hình: khóa thanh cuộn của trang trong lúc mở 3D Studio.
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prev = { h: html.style.overflow, b: body.style.overflow };
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = prev.h;
+      body.style.overflow = prev.b;
+    };
+  }, []);
 
   // Theo dõi kích thước khung nhìn để vẽ khung vuông ở giữa.
   useEffect(() => {
@@ -967,10 +982,10 @@ export function Studio3DUtility() {
     "grid h-11 w-11 place-items-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
-    <div className="relative">
+    <div className="fixed inset-0 z-[100] flex flex-col bg-slate-100 lg:block">
       {/* ===== Khung 3D toàn màn hình ===== */}
       <div
-        className="relative h-[62vh] min-h-[380px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 lg:h-[calc(100vh-11rem)] lg:min-h-[600px]"
+        className="relative min-h-0 flex-1 overflow-hidden bg-slate-100 lg:absolute lg:inset-0"
         style={
           ready && bgTransparent
             ? {
@@ -1036,7 +1051,11 @@ export function Studio3DUtility() {
 
         {/* Thanh công cụ nhỏ bên trái: xoay, góc nhìn, tải ảnh */}
         {ready && (
-          <div className="absolute left-3 top-3 flex flex-col items-center gap-1 rounded-2xl bg-white p-1.5 shadow-lg shadow-black/10 ring-1 ring-black/5">
+          <div className="absolute left-3 top-3 flex max-h-[calc(100%-1.5rem)] flex-col items-center gap-1 overflow-y-auto rounded-2xl bg-white p-1.5 shadow-lg shadow-black/10 ring-1 ring-black/5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <Link href="/utilities" title="Thoát 3D Studio" aria-label="Thoát 3D Studio" className={tool}>
+              <ChevronLeftIcon className="h-5 w-5" />
+            </Link>
+            <span className="my-0.5 h-px w-7 bg-slate-200" />
             <button type="button" onClick={toggleRotate} aria-pressed={autoRotate} title="Tự xoay" aria-label="Tự xoay" className={`${tool} ${autoRotate ? "bg-slate-900 text-white hover:bg-slate-700 hover:text-white" : ""}`}>
               <RotateIcon className="h-5 w-5" />
             </button>
@@ -1065,8 +1084,8 @@ export function Studio3DUtility() {
       </div>
 
       {/* ===== Thanh tab + bảng điều chỉnh nổi bên phải ===== */}
-      <div className="mt-3 flex flex-col gap-2 lg:absolute lg:inset-y-3 lg:right-3 lg:mt-0 lg:flex-row lg:items-stretch">
-        <div className="flex gap-2 overflow-x-auto lg:order-2 lg:flex-col lg:self-start lg:overflow-visible">
+      <div className="flex flex-col gap-2 bg-slate-100 p-2 lg:absolute lg:inset-y-3 lg:right-3 lg:flex-row lg:items-stretch lg:bg-transparent lg:p-0">
+        <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] lg:order-2 lg:max-h-full lg:flex-col lg:self-start lg:overflow-y-auto lg:overflow-x-visible [&::-webkit-scrollbar]:hidden">
           <nav aria-label="Nhóm chỉnh sửa" className="flex gap-1 rounded-2xl bg-white p-1.5 shadow-lg shadow-black/10 ring-1 ring-black/5 lg:w-[4.5rem] lg:flex-col">
             {tabs.map((t) => {
               const on = t.id === cur;
@@ -1097,7 +1116,7 @@ export function Studio3DUtility() {
           </button>
         </div>
 
-        <aside className="min-w-0 rounded-2xl bg-white p-4 shadow-lg shadow-black/10 ring-1 ring-black/5 lg:order-1 lg:w-[18.5rem] lg:overflow-y-auto">
+        <aside className="max-h-[42dvh] min-w-0 overflow-y-auto rounded-2xl bg-white p-4 shadow-lg shadow-black/10 ring-1 ring-black/5 [scrollbar-width:none] lg:order-1 lg:max-h-none lg:w-[18.5rem] [&::-webkit-scrollbar]:hidden">
           {!ready && cur === "model" && (
             <div className="mb-4 text-sm leading-6 text-slate-500">
               <p className="font-semibold text-slate-900">{STUDIO_BRAND.title}</p>
