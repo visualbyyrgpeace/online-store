@@ -59,7 +59,6 @@ import {
 } from "@/lib/studio-3d-materials";
 import { STUDIO_BRAND, STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
 import { validateImageFile } from "@/utils/image";
-import { Modal } from "@/components/utilities/modal";
 import {
   ChevronLeftIcon,
   CopyImageIcon,
@@ -178,20 +177,18 @@ const HANDLES: { id: Handle; left: string; top: string; cursor: string }[] = [
   { id: "w", left: "0%", top: "50%", cursor: "ew-resize" },
 ];
 
-function NumField({ label, value, onCommit, disabled }: { label: string; value: number; onCommit: (n: number) => void; disabled?: boolean }) {
+function NumField({ label, value, onCommit }: { label: string; value: number; onCommit: (n: number) => void }) {
   const [txt, setTxt] = useState(fmtPct(value));
   const focus = useRef(false);
   useEffect(() => {
     if (!focus.current) setTxt(fmtPct(value));
   }, [value]);
   return (
-    <label className="flex w-[84px] flex-col gap-0.5 text-[11px] font-medium uppercase tracking-wide text-slate-500">
-      <span className="truncate">{label}</span>
-      <span className="text-[10px] normal-case text-slate-400">%</span>
+    <label className="flex h-10 w-[104px] items-center gap-2 rounded-xl border border-slate-200 bg-white pl-3 pr-2.5 text-xs font-medium text-slate-500 focus-within:border-slate-900">
+      <span className="shrink-0">{label}</span>
       <input
         inputMode="decimal"
         value={txt}
-        disabled={disabled}
         onFocus={() => (focus.current = true)}
         onBlur={() => {
           focus.current = false;
@@ -202,21 +199,20 @@ function NumField({ label, value, onCommit, disabled }: { label: string; value: 
           const n = parseFloat(e.target.value.replace(",", "."));
           if (Number.isFinite(n)) onCommit(n);
         }}
-        className="h-10 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-sm font-normal normal-case tracking-normal text-slate-800 outline-none focus:border-slate-900 disabled:opacity-50"
+        className="min-w-0 flex-1 bg-transparent text-right text-sm font-normal text-slate-900 outline-none"
       />
     </label>
   );
 }
 
 const chip =
-  "inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 transition hover:border-slate-900 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-800 transition hover:border-slate-900";
 
 function LabelPlacer({
   aspect,
   src,
   imgW,
   imgH,
-  name,
   rect,
   onChange,
   bg,
@@ -226,16 +222,27 @@ function LabelPlacer({
   src: string;
   imgW: number;
   imgH: number;
-  name: string;
   rect: LabelRect;
   onChange: (r: LabelRect) => void;
   bg: string;
   onBg: (hex: string) => void;
 }) {
   const stage = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
   const drag = useRef<{ mode: "move" | Handle; sx: number; sy: number; r0: LabelRect } | null>(null);
   const [lock, setLock] = useState(true);
   const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] });
+
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const stageW = Math.max(0, Math.min(box.w, box.h * aspect));
+  const stageH = stageW / aspect;
 
   const imgAspect = imgW / imgH;
   const total = 1 + 2 * MARGIN;
@@ -329,89 +336,83 @@ function LabelPlacer({
       : { left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` };
 
   return (
-    <div>
-      <div
-        ref={stage}
-        onPointerMove={onMove}
-        onPointerUp={end}
-        onPointerCancel={end}
-        style={{ aspectRatio: String(aspect), width: `min(100%, calc(50vh * ${aspect}))` }}
-        className="relative mx-auto touch-none select-none overflow-hidden rounded-lg bg-slate-300/70"
-      >
-        {/* phần ảnh nằm ngoài khung: hiện mờ */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="" draggable={false} style={{ ...imgStyle(rect, true), opacity: 0.35 }} className="pointer-events-none absolute object-fill" />
-
-        {/* khung UV (cắt ảnh) */}
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <div ref={area} className="grid min-h-0 flex-1 place-items-center overflow-hidden">
         <div
-          className="absolute overflow-hidden shadow-sm ring-1 ring-slate-400"
-          style={{ left: `${inset}%`, top: `${inset}%`, width: `${frameSpan}%`, height: `${frameSpan}%`, background: bg }}
+          ref={stage}
+          onPointerMove={onMove}
+          onPointerUp={end}
+          onPointerCancel={end}
+          style={{ width: stageW, height: stageH }}
+          className="relative touch-none select-none overflow-hidden rounded-lg bg-slate-300/70"
         >
+          {/* phần ảnh nằm ngoài khung: hiện mờ */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt="Ảnh nhãn" draggable={false} style={imgStyle(rect, false)} className="pointer-events-none absolute object-fill" />
-          {guides.v.map((g) => (
-            <div key={`v${g}`} className="pointer-events-none absolute inset-y-0 w-px bg-fuchsia-500" style={{ left: `${g}%` }} />
-          ))}
-          {guides.h.map((g) => (
-            <div key={`h${g}`} className="pointer-events-none absolute inset-x-0 h-px bg-fuchsia-500" style={{ top: `${g}%` }} />
-          ))}
-        </div>
+          <img src={src} alt="" draggable={false} style={{ ...imgStyle(rect, true), opacity: 0.35 }} className="pointer-events-none absolute object-fill" />
 
-        {/* hộp chọn + 8 điểm kéo */}
-        <div
-          tabIndex={0}
-          role="group"
-          aria-label="Ảnh nhãn: kéo để di chuyển, dùng phím mũi tên để nhích"
-          onPointerDown={begin("move")}
-          onKeyDown={onKey}
-          className="absolute cursor-move border border-blue-500 outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
-          style={imgStyle(rect, true)}
-        >
-          {HANDLES.map((h) => (
-            <span
-              key={h.id}
-              onPointerDown={begin(h.id)}
-              style={{ left: h.left, top: h.top, cursor: h.cursor }}
-              className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 border border-blue-500 bg-white"
-            />
-          ))}
+          {/* khung UV (cắt ảnh) */}
+          <div
+            className="absolute overflow-hidden shadow-sm ring-1 ring-slate-400"
+            style={{ left: `${inset}%`, top: `${inset}%`, width: `${frameSpan}%`, height: `${frameSpan}%`, background: bg }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt="Ảnh nhãn" draggable={false} style={imgStyle(rect, false)} className="pointer-events-none absolute object-fill" />
+            {guides.v.map((g) => (
+              <div key={`v${g}`} className="pointer-events-none absolute inset-y-0 w-px bg-fuchsia-500" style={{ left: `${g}%` }} />
+            ))}
+            {guides.h.map((g) => (
+              <div key={`h${g}`} className="pointer-events-none absolute inset-x-0 h-px bg-fuchsia-500" style={{ top: `${g}%` }} />
+            ))}
+          </div>
+
+          {/* hộp chọn + 8 điểm kéo */}
+          <div
+            tabIndex={0}
+            role="group"
+            aria-label="Ảnh nhãn"
+            onPointerDown={begin("move")}
+            onKeyDown={onKey}
+            className="absolute cursor-move border border-blue-500 outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
+            style={imgStyle(rect, true)}
+          >
+            {HANDLES.map((h) => (
+              <span
+                key={h.id}
+                onPointerDown={begin(h.id)}
+                style={{ left: h.left, top: h.top, cursor: h.cursor }}
+                className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 border border-blue-500 bg-white"
+              />
+            ))}
+          </div>
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-end gap-2">
-        <label className="flex min-w-[120px] flex-1 flex-col gap-0.5 text-[11px] font-medium uppercase tracking-wide text-slate-500">
-          Tên
-          <span className="text-[10px]">&nbsp;</span>
-          <input readOnly value={name} title={name} className="h-10 w-full truncate rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-sm font-normal normal-case tracking-normal text-slate-700 outline-none" />
-        </label>
+      <div className="flex flex-wrap items-center justify-center gap-2">
         <NumField label="X" value={rect.x} onCommit={(x) => onChange({ ...rect, x })} />
         <NumField label="Y" value={rect.y} onCommit={(y) => onChange({ ...rect, y })} />
-        <NumField label="Chiều rộng" value={rect.w} onCommit={setW} />
-        <NumField label="Chiều cao" value={rect.h} onCommit={setH} />
-      </div>
-
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "contain"))} title="Ảnh nằm gọn trong khung, giữ tỉ lệ">
+        <NumField label="Rộng" value={rect.w} onCommit={setW} />
+        <NumField label="Cao" value={rect.h} onCommit={setH} />
+        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "contain"))} title="Vừa vặn">
           Vừa vặn
         </button>
-        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "cover"))} title="Ảnh phủ kín khung, giữ tỉ lệ (có thể bị cắt mép)">
+        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "cover"))} title="Điền kín khung">
           Điền
         </button>
-        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "stretch"))} title="Kéo giãn đúng bằng khung (có thể bị méo)">
-          Kéo giãn
+        <button
+          type="button"
+          aria-pressed={lock}
+          title={lock ? "Đang giữ tỉ lệ" : "Không giữ tỉ lệ"}
+          aria-label="Giữ tỉ lệ"
+          onClick={() => setLock(!lock)}
+          className={`grid h-10 w-10 place-items-center rounded-xl border transition ${lock ? "border-black bg-black text-white" : "border-slate-200 bg-white text-slate-700 hover:border-slate-900"}`}
+        >
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="9" rx="2" />
+            <path d={lock ? "M8 11V8a4 4 0 0 1 8 0v3" : "M8 11V8a4 4 0 0 1 7.5-1.5"} />
+          </svg>
         </button>
-        <label className="ml-1 flex items-center gap-2 text-xs font-medium text-slate-600">
-          <input type="checkbox" checked={lock} onChange={(e) => setLock(e.target.checked)} className="h-4 w-4 accent-black" />
-          Giữ tỉ lệ
-        </label>
-        <label className="ml-auto flex items-center gap-2 text-xs font-medium text-slate-600" title="Màu phần khung không có ảnh">
-          Nền khung
-          <input type="color" value={bg} onChange={(e) => onBg(e.target.value)} className="h-8 w-9 cursor-pointer rounded-lg border border-slate-200 bg-white p-0.5" />
-        </label>
+        <input type="color" value={bg} onChange={(e) => onBg(e.target.value)} title="Màu nền khung" aria-label="Màu nền khung" className="h-10 w-10 cursor-pointer rounded-xl border border-slate-200 bg-white p-1" />
       </div>
-      <p className="mt-2 text-[11px] leading-snug text-slate-500">
-        Kéo ảnh để di chuyển (tự hít vào mép và giữa khung, giữ Alt để tắt), kéo 8 điểm để đổi cỡ (giữ Shift để đổi chế độ giữ tỉ lệ), phím mũi tên để nhích. Phần ngoài khung sẽ bị cắt.
-      </p>
     </div>
   );
 }
@@ -1247,6 +1248,21 @@ export function Studio3DUtility() {
     openDialogRef.current = openLabelDialog;
   });
 
+  useEffect(() => {
+    if (!labelDialog) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") closeLabelDialog();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [labelDialog]);
+
   const closeLabelDialog = () => {
     setLabelDialog(false);
     setDialogDrag(false);
@@ -1886,107 +1902,117 @@ export function Studio3DUtility() {
         </aside>
       </div>
 
-      <Modal
-        open={labelDialog}
-        onClose={closeLabelDialog}
-        size="lg"
-        title="Thay nhãn chai"
-        description="Đặt và căn chỉnh hình ảnh thiết kế trong khung nhãn (UV) bên dưới. Nhấp vào nhãn chai trong khung 3D để mở lại bất cứ lúc nào."
-      >
-        <input
-          ref={dialogInput}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          className="sr-only"
-          tabIndex={-1}
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (f) void pickForDialog(f);
+      {labelDialog && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-[2px] sm:items-center sm:p-6"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closeLabelDialog();
           }}
-        />
-        <div className="rounded-2xl bg-slate-100 p-4 sm:p-6">
-          {pending ? (
-            <LabelPlacer
-              aspect={dialogAspect}
-              src={pending.url}
-              imgW={pending.canvas.width}
-              imgH={pending.canvas.height}
-              name={pending.name}
-              rect={placement}
-              onChange={setPlacement}
-              bg={frameBg}
-              onBg={setFrameBg}
-            />
-          ) : (
-            <>
-              <p className="mb-3 text-center text-xs text-slate-500">Khung này có tỉ lệ đúng bằng nhãn chai. Sau khi chọn ảnh, bạn kéo và đổi cỡ ảnh tự do trong khung.</p>
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="Thả hình ảnh vào đây hoặc bấm để chọn ảnh"
-                onClick={() => dialogInput.current?.click()}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    dialogInput.current?.click();
-                  }
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDialogDrag(true);
-                }}
-                onDragLeave={() => setDialogDrag(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDialogDrag(false);
-                  const f = e.dataTransfer.files[0];
-                  if (f) void pickForDialog(f);
-                }}
-                style={{ aspectRatio: String(dialogAspect), width: `min(100%, calc(46vh * ${dialogAspect}))` }}
-                className={`relative mx-auto grid cursor-pointer place-items-center overflow-hidden border bg-white transition ${
-                  dialogDrag ? "border-blue-500 ring-2 ring-blue-500/40" : "border-slate-400 hover:border-blue-500"
-                }`}
-              >
-                <div className="px-4 text-center">
-                  <p className="text-4xl font-light leading-none text-slate-500">+</p>
-                  <p className="mt-2 text-sm font-semibold text-slate-800">{imageBusy ? "Đang xử lý…" : "Thả hình ảnh vào đây"}</p>
-                  <p className="mt-1 text-xs text-slate-500">hoặc bấm để chọn · PNG, JPG hoặc WebP</p>
-                </div>
-              </div>
-            </>
-          )}
-          {pending && (
-            <p className="mt-3 text-center text-xs text-slate-500">
-              <button type="button" onClick={() => dialogInput.current?.click()} className="font-medium text-slate-900 underline">
-                Chọn ảnh khác
-              </button>
-            </p>
-          )}
-        </div>
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            disabled={!labelOn}
-            onClick={() => {
-              restoreLabel();
-              closeLabelDialog();
-              say("Đã khôi phục nhãn gốc.");
-            }}
-            className={`${btn} text-xs`}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Căn nhãn chai"
+            className="fade-up flex h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:h-[min(88dvh,780px)] sm:rounded-3xl"
           >
-            Khôi phục nhãn gốc
-          </button>
-          <div className="flex gap-2">
-            <button type="button" onClick={closeLabelDialog} className={btn}>
-              Hủy
-            </button>
-            <button type="button" disabled={!pending || imageBusy} onClick={confirmLabelDialog} className={btnPrimary}>
-              Xác nhận
-            </button>
+            <div className="flex items-center justify-between px-5 py-3 sm:px-6">
+              <h2 className="text-base font-semibold text-slate-950">Căn nhãn</h2>
+              <button type="button" onClick={closeLabelDialog} aria-label="Đóng" className="grid h-9 w-9 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+            <input
+              ref={dialogInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="sr-only"
+              tabIndex={-1}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) void pickForDialog(f);
+              }}
+            />
+            <div className="min-h-0 flex-1 bg-slate-100 p-4 sm:p-5">
+              {pending ? (
+                <LabelPlacer
+                  aspect={dialogAspect}
+                  src={pending.url}
+                  imgW={pending.canvas.width}
+                  imgH={pending.canvas.height}
+                  rect={placement}
+                  onChange={setPlacement}
+                  bg={frameBg}
+                  onBg={setFrameBg}
+                />
+              ) : (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Chọn hoặc thả ảnh"
+                  onClick={() => dialogInput.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      dialogInput.current?.click();
+                    }
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDialogDrag(true);
+                  }}
+                  onDragLeave={() => setDialogDrag(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDialogDrag(false);
+                    const f = e.dataTransfer.files[0];
+                    if (f) void pickForDialog(f);
+                  }}
+                  className={`grid h-full w-full cursor-pointer place-items-center rounded-2xl border-2 border-dashed bg-white transition ${
+                    dialogDrag ? "border-blue-500 bg-blue-50" : "border-slate-300 hover:border-slate-500"
+                  }`}
+                >
+                  <div className="text-center">
+                    <p className="text-5xl font-light leading-none text-slate-400">+</p>
+                    <p className="mt-3 text-sm font-semibold text-slate-800">{imageBusy ? "Đang xử lý…" : "Chọn hoặc thả ảnh"}</p>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 sm:px-6">
+              <div className="flex gap-2">
+                {pending && (
+                  <button type="button" onClick={() => dialogInput.current?.click()} className={btn}>
+                    Đổi ảnh
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={!labelOn}
+                  onClick={() => {
+                    restoreLabel();
+                    closeLabelDialog();
+                    say("Đã khôi phục nhãn gốc.");
+                  }}
+                  className={btn}
+                >
+                  Nhãn gốc
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <button type="button" onClick={closeLabelDialog} className={btn}>
+                  Hủy
+                </button>
+                <button type="button" disabled={!pending || imageBusy} onClick={confirmLabelDialog} className={btnPrimary}>
+                  Xác nhận
+                </button>
+              </div>
+            </div>
           </div>
         </div>
-      </Modal>
+      )}
 
       <style>{`@keyframes studio-slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}`}</style>
     </div>
