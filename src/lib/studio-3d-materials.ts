@@ -537,3 +537,100 @@ export function applyLight(v: Viewer, s: LightState) {
   if (sc.environmentRotation) sc.environmentRotation.y = (s.rotate * Math.PI) / 180;
   (v.renderer as unknown as { toneMapping: number }).toneMapping = TONE_ID[s.tone];
 }
+
+/* ---------- THƯ VIỆN VẬT LIỆU DO ADMIN CHỈNH SẴN (lưu trong Supabase) ---------- */
+
+/** Nhóm hiển thị trong thư viện: "cap" là nắp, ba nhóm kia trùng với TuneKind. */
+export type LibraryCategory = TuneKind | "cap";
+
+/** Dữ liệu một mẫu nước / nhựa / thủy tinh trong thư viện. */
+export type TunePresetData = { kind: TuneKind; params: TuneParams; densityFactor: number };
+
+/** Chụp trạng thái hiện tại của một vật liệu để lưu thành mẫu. */
+export function captureTune(e: TuneEntry): TunePresetData {
+  return { kind: e.kind, params: { ...e.params }, densityFactor: e.densityFactor };
+}
+
+/** Hệ số nhân khoảng hấp thụ ↔ thanh "Nhạt ↔ Đậm" (0..1) của mục Màu nước. Ngược của densityFactor(). */
+export function densityFromFactor(f: number): number {
+  const hi = Math.log(2.5);
+  const lo = Math.log(0.4);
+  const t = (hi - Math.log(Math.max(0.4, Math.min(2.5, f)))) / (hi - lo);
+  return Math.min(1, Math.max(0, t));
+}
+
+/**
+ * Áp một mẫu của thư viện lên vật liệu. Trả về false nếu mẫu không hợp với vật liệu này
+ * (ví dụ mẫu nước không áp được lên vỏ chai).
+ * Mọi ô chỉnh được đặt lại về mặc định của loại rồi mới chồng thông số của mẫu,
+ * nên mẫu luôn hiện đúng như lúc Admin lưu, dù trước đó người dùng đã chỉnh gì.
+ */
+export function applyLibraryTune(e: TuneEntry, category: TuneKind, raw: unknown): boolean {
+  if (category === "water" ? e.baseKind !== "water" : e.baseKind === "water") return false;
+  const d = (raw && typeof raw === "object" ? raw : {}) as { params?: unknown; densityFactor?: unknown };
+  e.kind = category;
+  e.params = { ...DEFAULT_PARAMS[category], ...cleanParams(d.params) };
+  const f = typeof d.densityFactor === "number" && Number.isFinite(d.densityFactor) ? d.densityFactor : 1;
+  e.densityFactor = Math.max(0.4, Math.min(2.5, f));
+  applyTune(e);
+  return true;
+}
+
+/* ----- Nắp: vật liệu thường (màu + độ nhám + kim loại + lớp bóng), không đi qua bảng "Vật liệu" ----- */
+
+export type CapFinish = { color: string; roughness: number; metalness: number; clearcoat: number; clearcoatRoughness: number };
+
+export const CAP_FINISH_FIELDS: { k: Exclude<keyof CapFinish, "color">; label: string; min: number; max: number; step: number }[] = [
+  { k: "roughness", label: "Độ nhám", min: 0, max: 1, step: 0.01 },
+  { k: "metalness", label: "Độ kim loại", min: 0, max: 1, step: 0.01 },
+  { k: "clearcoat", label: "Lớp bóng (clearcoat)", min: 0, max: 1, step: 0.01 },
+  { k: "clearcoatRoughness", label: "Nhám lớp bóng", min: 0, max: 1, step: 0.01 },
+];
+
+export const DEFAULT_CAP_FINISH: CapFinish = { color: "#111827", roughness: 0.4, metalness: 0, clearcoat: 0, clearcoatRoughness: 0.1 };
+
+type CapMat = Mat & { roughness?: number; metalness?: number; clearcoat?: number; clearcoatRoughness?: number };
+
+const unitNum = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d);
+
+/** Đọc thông số hiện tại của nắp (vật liệu thật). */
+export function readCapFinish(mat: Mat | undefined): CapFinish {
+  const m = mat as CapMat | undefined;
+  return {
+    color: m?.color ? `#${m.color.getHexString()}` : DEFAULT_CAP_FINISH.color,
+    roughness: unitNum(m?.roughness, DEFAULT_CAP_FINISH.roughness),
+    metalness: unitNum(m?.metalness, DEFAULT_CAP_FINISH.metalness),
+    clearcoat: unitNum(m?.clearcoat, 0),
+    clearcoatRoughness: unitNum(m?.clearcoatRoughness, DEFAULT_CAP_FINISH.clearcoatRoughness),
+  };
+}
+
+/** Làm sạch dữ liệu đọc từ thư viện (không tin kiểu dữ liệu từ server). */
+export function cleanCapFinish(raw: unknown, base: CapFinish = DEFAULT_CAP_FINISH): CapFinish {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const color = typeof d.color === "string" && /^#[0-9a-fA-F]{6}$/.test(d.color) ? d.color : base.color;
+  return {
+    color,
+    roughness: unitNum(d.roughness, base.roughness),
+    metalness: unitNum(d.metalness, base.metalness),
+    clearcoat: unitNum(d.clearcoat, base.clearcoat),
+    clearcoatRoughness: unitNum(d.clearcoatRoughness, base.clearcoatRoughness),
+  };
+}
+
+/** Áp thông số lên mọi vật liệu của nắp. Lớp bóng chỉ có ở vật liệu Physical nên chỉ đặt khi vật liệu có thuộc tính đó. */
+export function applyCapFinish(mats: Mat[], ids: number[], f: CapFinish) {
+  for (const id of ids) {
+    const m = mats[id] as CapMat | undefined;
+    if (!m) continue;
+    m.color?.set(f.color);
+    if (typeof m.roughness === "number") m.roughness = f.roughness;
+    if (typeof m.metalness === "number") m.metalness = f.metalness;
+    if (typeof m.clearcoat === "number") {
+      const wasOn = m.clearcoat > 0;
+      m.clearcoat = f.clearcoat;
+      if (typeof m.clearcoatRoughness === "number") m.clearcoatRoughness = f.clearcoatRoughness;
+      if (wasOn !== f.clearcoat > 0) m.needsUpdate = true;
+    }
+  }
+}

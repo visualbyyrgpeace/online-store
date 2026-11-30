@@ -38,19 +38,27 @@ import {
   type WaterParams,
 } from "@/lib/studio-3d";
 import {
+  DEFAULT_CAP_FINISH,
   KIND_LABEL,
   TONE_LABEL,
   TUNE_FIELDS,
   TUNE_PRESETS,
+  applyCapFinish,
+  applyLibraryTune,
   applyLight,
   applyTune,
   applyTunePreset,
   buildTunes,
+  captureTune,
+  cleanCapFinish,
+  densityFromFactor,
+  readCapFinish,
   resetTune,
   setTuneKind,
   setTuneParam,
   setWaterQuick,
   tuneInfo,
+  type CapFinish,
   type LightState,
   type ToneName,
   type TuneEntry,
@@ -58,6 +66,18 @@ import {
   type TuneKind,
 } from "@/lib/studio-3d-materials";
 import { STUDIO_BRAND, STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
+import { PresetLibrary } from "@/components/studio-3d-presets";
+import { useAuth } from "@/hooks/use-auth";
+import {
+  deleteStudioPreset,
+  isStudioAdmin,
+  listStudioPresets,
+  renameStudioPreset,
+  saveStudioPreset,
+  type PresetCategory,
+  type StudioPreset,
+} from "@/services/studio-preset-service";
+import { adminErrorMessage } from "@/utils/errors";
 import { validateImageFile } from "@/utils/image";
 import {
   ChevronLeftIcon,
@@ -758,6 +778,8 @@ export function Studio3DUtility() {
   const lastModelIdRef = useRef<string | null>(null);
   const capKeepRef = useRef<string | null>(null); // màu nắp người dùng đã chọn (giữ khi nạp lại)
   const waterKeepRef = useRef<{ touched: boolean; density: number }>({ touched: false, density: 0.5 });
+  const capBaseRef = useRef<CapFinish | null>(null); // thông số nắp nguyên bản của chai (để "Đặt lại")
+  const capFinishKeepRef = useRef<CapFinish | null>(null); // thông số nắp người dùng đã chọn (giữ khi nạp lại)
   const lightRef = useRef<LightState | null>(null); // null = người dùng chưa đổi
   const lightBaseRef = useRef<LightState>({ gain: 1, rotate: 0, tone: "Neutral" });
   const labelIdsRef = useRef<number[]>([]);
@@ -785,6 +807,24 @@ export function Studio3DUtility() {
   const [waterTouched, setWaterTouched] = useState(false);
   const [capHex, setCapHex] = useState("#111827");
   const [capTouched, setCapTouched] = useState(false);
+  const [capFinish, setCapFinish] = useState<CapFinish>(DEFAULT_CAP_FINISH);
+
+  // Thư viện vật liệu (Admin chỉnh sẵn, mọi người chọn nhanh)
+  const { user } = useAuth();
+  const [presets, setPresets] = useState<StudioPreset[]>([]);
+  const [presetStatus, setPresetStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [studioAdmin, setStudioAdmin] = useState(false);
+  const [presetOpen, setPresetOpen] = useState(true);
+  const [presetCat, setPresetCat] = useState<PresetCategory>("water");
+  const [activePreset, setActivePreset] = useState<Partial<Record<PresetCategory, string>>>({});
+  /** Người dùng tự chỉnh tay thì mẫu đã chọn không còn đúng nữa → bỏ dấu "đang chọn" ở các nhóm liên quan. */
+  const clearActive = (...cats: PresetCategory[]) =>
+    setActivePreset((a) => {
+      if (!cats.some((c) => a[c])) return a;
+      const next = { ...a };
+      for (const c of cats) delete next[c];
+      return next;
+    });
 
   const [labelOn, setLabelOn] = useState(false);
   const [adjust, setAdjust] = useState<ImageAdjust>(DEFAULT_ADJUST);
@@ -902,7 +942,9 @@ export function Studio3DUtility() {
       const keepWater = same ? { ...waterKeepRef.current } : { touched: false, density: 0.5 };
       if (!same) {
         capKeepRef.current = null;
+        capFinishKeepRef.current = null;
         waterKeepRef.current = { touched: false, density: 0.5 };
+        setActivePreset({});
       }
       teardown();
       try {
@@ -1000,6 +1042,8 @@ export function Studio3DUtility() {
         const capMat = store.mats[capIdsRef.current[0] ?? -1];
         setCapHex(capMat?.color ? `#${capMat.color.getHexString()}` : "#111827");
         setCapTouched(false);
+        capBaseRef.current = capMat ? readCapFinish(capMat) : null;
+        setCapFinish(capBaseRef.current ?? DEFAULT_CAP_FINISH);
         if (keepWater.touched) {
           setWaterDensity(keepWater.density);
           setWaterTouched(true);
@@ -1007,6 +1051,13 @@ export function Studio3DUtility() {
         if (keepCap) {
           for (const id of capIdsRef.current) setPartColor(store, id, keepCap);
           setCapHex(keepCap);
+          setCapTouched(true);
+        }
+        const keepFinish = same ? capFinishKeepRef.current : null;
+        if (keepFinish) {
+          applyCapFinish(store.mats, capIdsRef.current, keepFinish);
+          setCapFinish(keepFinish);
+          setCapHex(keepFinish.color);
           setCapTouched(true);
         }
         lastModelIdRef.current = model.id;
@@ -1132,6 +1183,7 @@ export function Studio3DUtility() {
   /* ----- màu nước ----- */
 
   const changeWater = (hex: string, density: number) => {
+    clearActive("water");
     setWaterHex(hex);
     setWaterDensity(density);
     setWaterTouched(true);
@@ -1152,6 +1204,7 @@ export function Studio3DUtility() {
     const e = tunesRef.current.find((t) => t.id === id);
     if (!e) return;
     fn(e);
+    clearActive(...(e.baseKind === "water" ? (["water"] as const) : (["plastic", "glass"] as const)));
     setTunes(tunesRef.current.map(tuneInfo));
   };
 
@@ -1189,11 +1242,165 @@ export function Studio3DUtility() {
   /* ----- màu nắp ----- */
 
   const changeCap = (hex: string) => {
+    clearActive("cap");
     setCapHex(hex);
     setCapTouched(true);
     capKeepRef.current = hex;
     const store = storeRef.current;
     if (store) for (const id of capIdsRef.current) setPartColor(store, id, hex);
+    setCapFinish((f) => ({ ...f, color: hex }));
+    if (capFinishKeepRef.current) capFinishKeepRef.current = { ...capFinishKeepRef.current, color: hex };
+  };
+
+  /* ----- thư viện vật liệu (mẫu Admin chỉnh sẵn) ----- */
+
+  const loadPresets = useCallback(async () => {
+    setPresetStatus("loading");
+    try {
+      setPresets(await listStudioPresets());
+      setPresetStatus("ready");
+    } catch (err) {
+      console.error(err);
+      setPresetStatus("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => void loadPresets(), 0);
+    return () => window.clearTimeout(t);
+  }, [loadPresets]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const t = window.setTimeout(() => {
+      if (!user) {
+        setStudioAdmin(false);
+        return;
+      }
+      void isStudioAdmin().then((ok) => {
+        if (!cancelled) setStudioAdmin(ok);
+      });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [user]);
+
+  // Màn hình nhỏ: bảng thư viện bắt đầu ở dạng thu gọn để không che khung 3D.
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (!window.matchMedia("(min-width: 1024px)").matches) setPresetOpen(false);
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  /** Chỉnh nắp bằng bảng của Admin: đổi vật liệu thật, nhớ lại để giữ khi nạp lại chai. */
+  const changeCapFinish = (patch: Partial<CapFinish>) => {
+    const store = storeRef.current;
+    if (!store) return;
+    const next = { ...capFinish, ...patch };
+    clearActive("cap");
+    setCapFinish(next);
+    applyCapFinish(store.mats, capIdsRef.current, next);
+    capFinishKeepRef.current = next;
+    if (patch.color) {
+      setCapHex(patch.color);
+      setCapTouched(true);
+      capKeepRef.current = patch.color;
+    }
+  };
+
+  const applyPreset = (p: StudioPreset) => {
+    const store = storeRef.current;
+    if (!store) return;
+    if (p.category === "cap") {
+      if (!capIdsRef.current.length) {
+        say("Mẫu chai này không có nắp.");
+        return;
+      }
+      const f = cleanCapFinish(p.data);
+      applyCapFinish(store.mats, capIdsRef.current, f);
+      setCapFinish(f);
+      setCapHex(f.color);
+      setCapTouched(true);
+      capKeepRef.current = f.color;
+      capFinishKeepRef.current = f;
+    } else {
+      const cat = p.category;
+      const targets = tunesRef.current.filter((e) => (cat === "water" ? e.baseKind === "water" : e.baseKind !== "water"));
+      let applied: TuneEntry | null = null;
+      for (const e of targets) if (applyLibraryTune(e, cat, p.data)) applied ??= e;
+      if (!applied) {
+        say(`Mẫu chai này không có ${cat === "water" ? "nước" : "vỏ chai"} để áp mẫu.`);
+        return;
+      }
+      setTunes(tunesRef.current.map(tuneInfo));
+      if (cat === "water") {
+        const density = densityFromFactor(applied.densityFactor);
+        const hex = typeof applied.params.color === "string" ? applied.params.color : "#bfe6ff";
+        setWaterHex(hex);
+        setWaterDensity(density);
+        setWaterTouched(true);
+        waterKeepRef.current = { touched: true, density };
+      }
+    }
+    setActivePreset((a) => ({ ...a, [p.category]: p.id }));
+    say(`Đã áp mẫu “${p.name}”.`);
+  };
+
+  const savePreset = async (category: PresetCategory, name: string) => {
+    const store = storeRef.current;
+    if (!store) return;
+    let data: Record<string, unknown>;
+    if (category === "cap") {
+      if (!capIdsRef.current.length) {
+        say("Mẫu chai này không có nắp để lưu.");
+        return;
+      }
+      data = { ...readCapFinish(store.mats[capIdsRef.current[0] ?? -1]) };
+    } else {
+      const e = tunesRef.current.find((t) => (category === "water" ? t.baseKind === "water" : t.baseKind !== "water" && t.kind === category));
+      if (!e) {
+        say(
+          category === "water"
+            ? "Chai này không có nước để lưu."
+            : `Vỏ chai đang ở chế độ ${category === "plastic" ? "Thủy tinh" : "Nhựa"}. Chuyển sang ${KIND_LABEL[category]} ở tab Vật liệu rồi lưu lại.`,
+        );
+        return;
+      }
+      data = { ...captureTune(e) };
+    }
+    try {
+      const { replaced } = await saveStudioPreset(category, name, data);
+      await loadPresets();
+      say(replaced ? `Đã cập nhật mẫu “${name}” trong thư viện.` : `Đã lưu mẫu “${name}” vào thư viện.`);
+    } catch (err) {
+      console.error(err);
+      say(adminErrorMessage(err));
+    }
+  };
+
+  const renamePreset = async (p: StudioPreset, name: string) => {
+    try {
+      await renameStudioPreset(p.id, name);
+      await loadPresets();
+    } catch (err) {
+      console.error(err);
+      say(adminErrorMessage(err));
+    }
+  };
+
+  const removePreset = async (p: StudioPreset) => {
+    try {
+      await deleteStudioPreset(p.id);
+      setActivePreset((a) => (a[p.category] === p.id ? { ...a, [p.category]: undefined } : a));
+      await loadPresets();
+      say(`Đã xóa mẫu “${p.name}”.`);
+    } catch (err) {
+      console.error(err);
+      say(adminErrorMessage(err));
+    }
   };
 
   /* ----- nhãn ----- */
@@ -1446,6 +1653,12 @@ export function Studio3DUtility() {
     setCapHex(capMat?.color ? `#${capMat.color.getHexString()}` : "#111827");
     setCapTouched(false);
     capKeepRef.current = null;
+    capFinishKeepRef.current = null;
+    if (capBaseRef.current) {
+      applyCapFinish(store.mats, capIdsRef.current, capBaseRef.current);
+      setCapFinish(capBaseRef.current);
+    }
+    setActivePreset({});
     waterKeepRef.current = { touched: false, density: 0.5 };
     const defaultBg = BG_COLORS[0] ?? "#e9e9ec";
     setBgHex(defaultBg);
@@ -1545,7 +1758,7 @@ export function Studio3DUtility() {
         }
       >
         {/* Vùng nhìn: không nằm dưới bảng điều chỉnh, nên khung vuông luôn ở giữa phần còn trống */}
-        <div className="absolute inset-y-0 left-0 right-0 lg:right-[24.5rem]">
+        <div className={`absolute inset-y-0 left-0 right-0 lg:right-[24.5rem] ${presetOpen ? "lg:left-[16rem]" : "lg:left-[4.5rem]"}`}>
           {/* canvas của viewer được gắn vào đây; React không đặt phần tử con vào div này */}
           <div ref={hostRef} className="absolute inset-0" />
 
@@ -1635,6 +1848,31 @@ export function Studio3DUtility() {
           </div>
         )}
       </div>
+
+      {/* ===== Thư viện vật liệu: chọn nhanh bên trái ===== */}
+      <PresetLibrary
+        open={presetOpen}
+        onToggle={() => setPresetOpen((o) => !o)}
+        ready={ready}
+        isAdmin={studioAdmin}
+        status={presetStatus}
+        presets={presets}
+        category={presetCat}
+        onCategory={setPresetCat}
+        available={{
+          water: hasWater,
+          plastic: tunes.some((t) => t.canSwitch),
+          glass: tunes.some((t) => t.canSwitch),
+          cap: hasCap,
+        }}
+        activeId={activePreset[presetCat] ?? null}
+        onApply={applyPreset}
+        onSave={savePreset}
+        onRename={renamePreset}
+        onDelete={removePreset}
+        onRetry={() => void loadPresets()}
+        cap={{ finish: capFinish, onChange: changeCapFinish }}
+      />
 
       {/* ===== Thanh tab + bảng điều chỉnh nổi bên phải ===== */}
       <div className="flex flex-col gap-2 bg-slate-100 p-2 lg:absolute lg:inset-y-3 lg:right-3 lg:flex-row lg:items-stretch lg:bg-transparent lg:p-0">
