@@ -611,20 +611,20 @@ function Segmented<T extends string | number>({
 /* ===== GIAO DIỆN KIỂU BLENDER (bảng Properties bên phải) ===== */
 
 const B_ROW = "grid grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-x-2";
-const B_LABEL = "truncate text-right text-[11.5px] text-[#b4b4b4]";
+const B_LABEL = "truncate text-right text-[11.5px] text-slate-500";
 const B_BTN =
-  "inline-flex h-6 w-full min-w-0 items-center justify-center gap-1.5 rounded-[5px] bg-[#545454] px-2 text-[11.5px] text-[#ececec] transition hover:bg-[#656565] focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/70 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex h-6 w-full min-w-0 items-center justify-center gap-1.5 rounded-[5px] bg-slate-100 px-2 text-[11.5px] font-medium text-slate-800 transition hover:bg-slate-200 focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60 disabled:cursor-not-allowed disabled:opacity-40";
 
 /** Panel gập được (như Transform / Relations trong Blender). */
 function BPanel({ title, aside, defaultOpen = true, nested = false, children }: { title: string; aside?: ReactNode; defaultOpen?: boolean; nested?: boolean; children: ReactNode }) {
   return (
-    <details open={defaultOpen} className={`group overflow-hidden rounded-md ${nested ? "bg-[#2c2c2c]" : "mb-1.5 bg-[#333333] last:mb-0"}`}>
+    <details open={defaultOpen} className={`group overflow-hidden rounded-lg border border-slate-200 bg-white ${nested ? "" : "mb-2 last:mb-0"}`}>
       <summary
-        className={`flex cursor-pointer list-none select-none items-center gap-1.5 px-2 text-[12px] font-medium text-[#ececec] [&::-webkit-details-marker]:hidden ${
-          nested ? "h-6 bg-[#363636] hover:bg-[#3e3e3e]" : "h-7 bg-[#3d3d3d] hover:bg-[#464646]"
+        className={`flex cursor-pointer list-none select-none items-center gap-1.5 px-2 text-[12px] font-semibold text-slate-900 [&::-webkit-details-marker]:hidden ${
+          nested ? "h-6 bg-slate-50 hover:bg-slate-100" : "h-7 bg-slate-50 hover:bg-slate-100"
         }`}
       >
-        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-[#a8a8a8] transition group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-slate-400 transition group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="m9 6 6 6-6 6" />
         </svg>
         <span className="min-w-0 flex-1 truncate">{title}</span>
@@ -653,9 +653,9 @@ function BSlider({ label, value, min, max, step, display, onChange }: { label: s
       <span className={B_LABEL} title={label}>
         {label}
       </span>
-      <label className="relative block h-6 overflow-hidden rounded-[5px] bg-[#545454] transition hover:bg-[#5d5d5d] has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-white/70">
-        <span className="absolute inset-y-0 left-0 bg-[#4772b3]" style={{ width: `${pct}%` }} aria-hidden="true" />
-        <span className="relative z-10 grid h-full place-items-center text-[11.5px] tabular-nums text-[#f2f2f2]">{display}</span>
+      <label className="relative block h-6 overflow-hidden rounded-[5px] bg-slate-100 transition hover:bg-slate-200 has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-slate-900/60">
+        <span className="absolute inset-y-0 left-0 bg-slate-300" style={{ width: `${pct}%` }} aria-hidden="true" />
+        <span className="relative z-10 grid h-full place-items-center text-[11.5px] tabular-nums text-slate-900">{display}</span>
         <input
           type="range"
           aria-label={label}
@@ -675,9 +675,9 @@ function BCheck({ label, checked, disabled, onChange }: { label: string; checked
   return (
     <label className={`${B_ROW} cursor-pointer has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-45`}>
       <span />
-      <span className="flex min-w-0 items-center gap-2 text-[11.5px] text-[#e2e2e2]">
+      <span className="flex min-w-0 items-center gap-2 text-[11.5px] text-slate-800">
         <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
-        <span className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-[3px] bg-[#545454] text-white peer-checked:bg-[#4772b3] peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-white/70 [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100">
+        <span className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-[3px] border border-slate-300 bg-white text-white peer-checked:border-black peer-checked:bg-black peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-slate-900/60 [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100">
           <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m5 12 5 5 9-10" />
           </svg>
@@ -705,8 +705,8 @@ function BSeg<T extends string | number>({ label, value, options, onChange }: { 
             disabled={o.disabled}
             title={o.title}
             onClick={() => onChange(o.value)}
-            className={`h-6 min-w-0 flex-1 truncate px-1.5 text-[11.5px] transition first:rounded-l-[5px] last:rounded-r-[5px] focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/70 disabled:cursor-not-allowed disabled:opacity-40 ${
-              value === o.value ? "bg-[#4772b3] text-white" : "bg-[#545454] text-[#e2e2e2] hover:bg-[#656565]"
+            className={`h-6 min-w-0 flex-1 truncate px-1.5 text-[11.5px] transition first:rounded-l-[5px] last:rounded-r-[5px] focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60 disabled:cursor-not-allowed disabled:opacity-40 ${
+              value === o.value ? "bg-black text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
             {o.label}
@@ -725,7 +725,7 @@ function BSwatch({ color, label, active, onClick }: { color: string; label: stri
       aria-label={label}
       aria-pressed={active}
       onClick={onClick}
-      className={`h-5 w-5 rounded-[4px] border transition hover:scale-110 ${active ? "border-white ring-1 ring-white" : "border-black/50"}`}
+      className={`h-5 w-5 rounded-[4px] border transition hover:scale-110 ${active ? "border-black ring-1 ring-black" : "border-slate-300"}`}
       style={{ background: color }}
     />
   );
@@ -733,7 +733,7 @@ function BSwatch({ color, label, active, onClick }: { color: string; label: stri
 
 function BColorPick({ value, onChange, label }: { value: string; onChange: (hex: string) => void; label: string }) {
   return (
-    <label title={label} className="relative block h-5 w-5 cursor-pointer overflow-hidden rounded-[4px] border border-black/50 bg-[conic-gradient(red,yellow,lime,aqua,blue,magenta,red)]">
+    <label title={label} className="relative block h-5 w-5 cursor-pointer overflow-hidden rounded-[4px] border border-slate-300 bg-[conic-gradient(red,yellow,lime,aqua,blue,magenta,red)]">
       <span className="sr-only">{label}</span>
       <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
     </label>
@@ -785,7 +785,7 @@ function TunePanel({
   const groups = [...new Set(fields.map((f) => f.group))];
   const presets = TUNE_PRESETS[info.kind];
   return (
-    <BPanel title={info.name} aside={<span className="shrink-0 rounded bg-[#232323] px-1.5 py-px text-[10.5px] font-normal text-[#b4b4b4]">{KIND_LABEL[info.kind]}</span>}>
+    <BPanel title={info.name} aside={<span className="shrink-0 rounded bg-slate-100 px-1.5 py-px text-[10.5px] font-normal text-slate-600">{KIND_LABEL[info.kind]}</span>}>
       {info.canSwitch && (
         <BSeg
           label="Chất liệu"
@@ -802,7 +802,7 @@ function TunePanel({
           onChange={(e) => {
             if (e.target.value !== "") onPreset(info.id, Number(e.target.value));
           }}
-          className="h-6 w-full rounded-[5px] bg-[#545454] px-2 text-[11.5px] text-[#ececec] [color-scheme:dark] hover:bg-[#656565]"
+          className="h-6 w-full rounded-[5px] bg-slate-100 px-2 text-[11.5px] text-slate-800 hover:bg-slate-200"
         >
           <option value="">Chọn…</option>
           {presets.map((pr, i) => (
@@ -832,7 +832,7 @@ function TunePanel({
                         </button>
                       )}
                       {!isAuto && (
-                        <label title={f.label} style={{ backgroundColor: hex }} className="relative block h-6 min-w-0 flex-1 cursor-pointer overflow-hidden rounded-[5px] border border-black/40">
+                        <label title={f.label} style={{ backgroundColor: hex }} className="relative block h-6 min-w-0 flex-1 cursor-pointer overflow-hidden rounded-[5px] border border-slate-300">
                           <span className="sr-only">{f.label}</span>
                           <input type="color" value={hex} onChange={(e) => onParam(info.id, f.k, e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
                         </label>
@@ -2252,8 +2252,8 @@ export function Studio3DUtility() {
       </main>
 
       {/* ===== Cột phải: bảng Properties kiểu Blender (thanh tab biểu tượng dọc + các panel gập được) ===== */}
-      <section className="flex max-h-[44dvh] min-h-0 border-t border-black/60 bg-[#282828] text-[#ececec] lg:max-h-none lg:border-l lg:border-t-0">
-        <nav aria-label="Nhóm chỉnh sửa" className="flex w-10 shrink-0 flex-col items-center gap-1 overflow-y-auto bg-[#1f1f1f] py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <section className="flex max-h-[44dvh] min-h-0 border-t border-slate-200 bg-white text-slate-900 lg:max-h-none lg:border-l lg:border-t-0">
+        <nav aria-label="Nhóm chỉnh sửa" className="flex w-10 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-slate-200 bg-white py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {tabs.map((t) => {
             const on = t.id === cur;
             return (
@@ -2264,8 +2264,8 @@ export function Studio3DUtility() {
                 aria-label={t.label}
                 aria-current={on ? "page" : undefined}
                 onClick={() => setTab(t.id)}
-                className={`grid h-8 w-8 shrink-0 place-items-center rounded-md transition focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/70 ${
-                  on ? "bg-[#4a4a4a] text-white" : "text-[#a8a8a8] hover:bg-[#333333] hover:text-white"
+                className={`grid h-8 w-8 shrink-0 place-items-center rounded-md transition focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60 ${
+                  on ? "bg-black text-white" : "text-slate-500 hover:bg-slate-100 hover:text-slate-950"
                 } ${t.id === "library" ? "lg:hidden" : ""}`}
               >
                 {t.icon}
@@ -2274,12 +2274,12 @@ export function Studio3DUtility() {
           })}
         </nav>
 
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-1.5 [scrollbar-color:#555_transparent] [scrollbar-width:thin]">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-2.5 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
           {cur !== "library" && (
-            <div className="mb-1.5 flex h-7 items-center gap-2 rounded-md bg-[#1d1d1d] px-2 text-[12px]">
-              <span className="shrink-0 text-[#a8a8a8] [&>svg]:h-4 [&>svg]:w-4">{tabs.find((t) => t.id === cur)?.icon}</span>
+            <div className="mb-2 flex h-8 items-center gap-2 rounded-lg bg-slate-100 px-2.5 text-[12px] text-slate-900">
+              <span className="shrink-0 text-slate-500 [&>svg]:h-4 [&>svg]:w-4">{tabs.find((t) => t.id === cur)?.icon}</span>
               <span className="truncate font-medium">{tabs.find((t) => t.id === cur)?.label}</span>
-              {cur === "model" && active?.name && <span className="truncate text-[#8a8a8a]">/ {active.name}</span>}
+              {cur === "model" && active?.name && <span className="truncate text-slate-400">/ {active.name}</span>}
             </div>
           )}
 
@@ -2295,13 +2295,13 @@ export function Studio3DUtility() {
                         aria-pressed={on}
                         disabled={phase === "loading"}
                         onClick={() => (on && ready ? undefined : void loadModel(m))}
-                        className={`flex w-full items-center gap-2 rounded-[5px] px-1.5 py-1 text-left transition disabled:cursor-wait ${on ? "bg-[#4772b3] text-white" : "text-[#d8d8d8] hover:bg-[#404040]"}`}
+                        className={`flex w-full items-center gap-2 rounded-[5px] px-1.5 py-1 text-left transition disabled:cursor-wait ${on ? "bg-black text-white" : "text-slate-800 hover:bg-slate-100"}`}
                       >
                         {m.thumb ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={m.thumb} alt="" className="h-7 w-7 shrink-0 rounded-[4px] bg-[#232323] object-cover" />
+                          <img src={m.thumb} alt="" className="h-7 w-7 shrink-0 rounded-[4px] bg-slate-100 object-cover" />
                         ) : (
-                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[#232323] text-[#d8d8d8]">
+                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-slate-100 text-slate-600">
                             <CubeIcon className="h-4 w-4" />
                           </span>
                         )}
@@ -2314,7 +2314,7 @@ export function Studio3DUtility() {
             </BPanel>
           )}
 
-          {ready && cur === "library" && <div className="-m-1.5 h-[calc(44dvh-1rem)] bg-white text-slate-900 lg:hidden">{materialsPanel}</div>}
+          {ready && cur === "library" && <div className="-m-2.5 h-[44dvh] bg-white text-slate-900 lg:hidden">{materialsPanel}</div>}
 
           {ready && cur === "bg" && (
             <>
@@ -2373,7 +2373,7 @@ export function Studio3DUtility() {
                       <span className="truncate">{hdriName ?? "Chọn file"}</span>
                     </button>
                     {hdriName && (
-                      <button type="button" onClick={() => pickHdri(null)} title="Bỏ HDRI" aria-label="Bỏ HDRI" className="grid h-6 w-6 shrink-0 place-items-center rounded-[5px] bg-[#545454] text-[13px] leading-none text-[#ececec] hover:bg-[#656565]">
+                      <button type="button" onClick={() => pickHdri(null)} title="Bỏ HDRI" aria-label="Bỏ HDRI" className="grid h-6 w-6 shrink-0 place-items-center rounded-[5px] bg-slate-100 text-[13px] leading-none text-slate-700 hover:bg-slate-200">
                         ×
                       </button>
                     )}
