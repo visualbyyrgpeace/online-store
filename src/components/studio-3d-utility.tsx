@@ -478,16 +478,6 @@ const VIEWS: { id: ViewName; label: string }[] = [
   { id: "top", label: "Trên" },
 ];
 
-/** Nhóm chỉnh sửa: phẳng, ngăn cách bằng đường kẻ mảnh. */
-function Block({ title, children }: { title?: string; children: ReactNode }) {
-  return (
-    <div className="border-t border-slate-100 py-3.5 first:border-t-0 first:pt-0 last:pb-0">
-      {title && <p className="mb-2.5 text-[11px] font-medium text-slate-400">{title}</p>}
-      <div className="space-y-3">{children}</div>
-    </div>
-  );
-}
-
 function Check({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
@@ -618,6 +608,138 @@ function Segmented<T extends string | number>({
   );
 }
 
+/* ===== GIAO DIỆN KIỂU BLENDER (bảng Properties bên phải) ===== */
+
+const B_ROW = "grid grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-x-2";
+const B_LABEL = "truncate text-right text-[11.5px] text-[#b4b4b4]";
+const B_BTN =
+  "inline-flex h-6 w-full min-w-0 items-center justify-center gap-1.5 rounded-[5px] bg-[#545454] px-2 text-[11.5px] text-[#ececec] transition hover:bg-[#656565] focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/70 disabled:cursor-not-allowed disabled:opacity-40";
+
+/** Panel gập được (như Transform / Relations trong Blender). */
+function BPanel({ title, aside, defaultOpen = true, nested = false, children }: { title: string; aside?: ReactNode; defaultOpen?: boolean; nested?: boolean; children: ReactNode }) {
+  return (
+    <details open={defaultOpen} className={`group overflow-hidden rounded-md ${nested ? "bg-[#2c2c2c]" : "mb-1.5 bg-[#333333] last:mb-0"}`}>
+      <summary
+        className={`flex cursor-pointer list-none select-none items-center gap-1.5 px-2 text-[12px] font-medium text-[#ececec] [&::-webkit-details-marker]:hidden ${
+          nested ? "h-6 bg-[#363636] hover:bg-[#3e3e3e]" : "h-7 bg-[#3d3d3d] hover:bg-[#464646]"
+        }`}
+      >
+        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-[#a8a8a8] transition group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        {aside}
+      </summary>
+      <div className="space-y-1.5 px-2 py-2.5">{children}</div>
+    </details>
+  );
+}
+
+/** Một hàng: nhãn căn phải bên trái, ô giá trị bên phải. */
+function BRow({ label, children }: { label?: string; children: ReactNode }) {
+  return (
+    <div className={B_ROW}>
+      <span className={B_LABEL}>{label}</span>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/** Thanh trượt dạng ô có phần tô xanh, số ở giữa (như thanh Factor của Blender). */
+function BSlider({ label, value, min, max, step, display, onChange }: { label: string; value: number; min: number; max: number; step: number; display: string; onChange: (v: number) => void }) {
+  const pct = max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0;
+  return (
+    <div className={B_ROW}>
+      <span className={B_LABEL} title={label}>
+        {label}
+      </span>
+      <label className="relative block h-6 overflow-hidden rounded-[5px] bg-[#545454] transition hover:bg-[#5d5d5d] has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-white/70">
+        <span className="absolute inset-y-0 left-0 bg-[#4772b3]" style={{ width: `${pct}%` }} aria-hidden="true" />
+        <span className="relative z-10 grid h-full place-items-center text-[11.5px] tabular-nums text-[#f2f2f2]">{display}</span>
+        <input
+          type="range"
+          aria-label={label}
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0"
+        />
+      </label>
+    </div>
+  );
+}
+
+function BCheck({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className={`${B_ROW} cursor-pointer has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-45`}>
+      <span />
+      <span className="flex min-w-0 items-center gap-2 text-[11.5px] text-[#e2e2e2]">
+        <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+        <span className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-[3px] bg-[#545454] text-white peer-checked:bg-[#4772b3] peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-white/70 [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100">
+          <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m5 12 5 5 9-10" />
+          </svg>
+        </span>
+        <span className="truncate">{label}</span>
+      </span>
+    </label>
+  );
+}
+
+/** Nhóm nút chọn một giá trị, dính liền nhau (enum dạng expand của Blender). */
+function BSeg<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string; disabled?: boolean; title?: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div className={B_ROW}>
+      <span className={B_LABEL} title={label}>
+        {label}
+      </span>
+      <div role="radiogroup" aria-label={label} className="flex gap-px">
+        {options.map((o) => (
+          <button
+            key={String(o.value)}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            disabled={o.disabled}
+            title={o.title}
+            onClick={() => onChange(o.value)}
+            className={`h-6 min-w-0 flex-1 truncate px-1.5 text-[11.5px] transition first:rounded-l-[5px] last:rounded-r-[5px] focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/70 disabled:cursor-not-allowed disabled:opacity-40 ${
+              value === o.value ? "bg-[#4772b3] text-white" : "bg-[#545454] text-[#e2e2e2] hover:bg-[#656565]"
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BSwatch({ color, label, active, onClick }: { color: string; label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      onClick={onClick}
+      className={`h-5 w-5 rounded-[4px] border transition hover:scale-110 ${active ? "border-white ring-1 ring-white" : "border-black/50"}`}
+      style={{ background: color }}
+    />
+  );
+}
+
+function BColorPick({ value, onChange, label }: { value: string; onChange: (hex: string) => void; label: string }) {
+  return (
+    <label title={label} className="relative block h-5 w-5 cursor-pointer overflow-hidden rounded-[4px] border border-black/50 bg-[conic-gradient(red,yellow,lime,aqua,blue,magenta,red)]">
+      <span className="sr-only">{label}</span>
+      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+    </label>
+  );
+}
+
 /* ---------- bảng chỉnh sâu một vật liệu (nước / nhựa / thủy tinh) ---------- */
 
 const fmt = (v: number, step: number) => v.toFixed(step < 0.01 ? 3 : step < 0.1 ? 2 : 1);
@@ -663,56 +785,36 @@ function TunePanel({
   const groups = [...new Set(fields.map((f) => f.group))];
   const presets = TUNE_PRESETS[info.kind];
   return (
-    <div className="space-y-3 border-b border-slate-100 pb-5 last:border-b-0 last:pb-0">
-      <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-[13px] font-semibold text-slate-900">{info.name}</p>
-        <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">{KIND_LABEL[info.kind]}</span>
-      </div>
-
+    <BPanel title={info.name} aside={<span className="shrink-0 rounded bg-[#232323] px-1.5 py-px text-[10.5px] font-normal text-[#b4b4b4]">{KIND_LABEL[info.kind]}</span>}>
       {info.canSwitch && (
-        <div role="radiogroup" aria-label="Chất liệu" className="grid grid-cols-2 rounded-lg bg-slate-100 p-0.5">
-          {(["plastic", "glass"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="radio"
-              aria-checked={info.kind === k}
-              onClick={() => onKind(info.id, k)}
-              className={`rounded-md px-2 py-1.5 text-xs font-medium transition ${
-                info.kind === k ? "bg-white text-slate-950 shadow-sm" : "text-slate-500 hover:text-slate-900"
-              }`}
-            >
-              {KIND_LABEL[k]}
-            </button>
-          ))}
-        </div>
+        <BSeg
+          label="Chất liệu"
+          value={info.kind}
+          options={(["plastic", "glass"] as const).map((k) => ({ value: k as TuneKind, label: KIND_LABEL[k] }))}
+          onChange={(k) => onKind(info.id, k)}
+        />
       )}
 
-      <select
-        aria-label="Chọn mẫu nhanh"
-        value=""
-        onChange={(e) => {
-          if (e.target.value !== "") onPreset(info.id, Number(e.target.value));
-        }}
-        className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800"
-      >
-        <option value="">Mẫu có sẵn…</option>
-        {presets.map((pr, i) => (
-          <option key={pr.name} value={i}>
-            {pr.name}
-          </option>
-        ))}
-      </select>
+      <BRow label="Mẫu có sẵn">
+        <select
+          aria-label="Chọn mẫu nhanh"
+          value=""
+          onChange={(e) => {
+            if (e.target.value !== "") onPreset(info.id, Number(e.target.value));
+          }}
+          className="h-6 w-full rounded-[5px] bg-[#545454] px-2 text-[11.5px] text-[#ececec] [color-scheme:dark] hover:bg-[#656565]"
+        >
+          <option value="">Chọn…</option>
+          {presets.map((pr, i) => (
+            <option key={pr.name} value={i}>
+              {pr.name}
+            </option>
+          ))}
+        </select>
+      </BRow>
 
       {groups.map((g, gi) => (
-        <details key={g} open={gi === 0} className="group border-t border-slate-100 pt-2.5">
-          <summary className="flex cursor-pointer list-none items-center justify-between text-[11px] font-medium text-slate-500 hover:text-slate-900 [&::-webkit-details-marker]:hidden">
-            {g}
-            <svg viewBox="0 0 24 24" className="h-4 w-4 transition group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </summary>
-          <div className="mt-3 space-y-3">
+        <BPanel key={g} title={g} nested defaultOpen={gi === 0}>
           {fields
             .filter((f) => f.group === g)
             .map((f) => {
@@ -722,73 +824,37 @@ function TunePanel({
                 const fallback = typeof info.params.color === "string" ? (info.params.color as string) : "#ffffff";
                 const hex = raw || fallback;
                 return (
-                  <div key={f.k} className="flex items-center justify-between gap-3 text-xs font-medium text-slate-600">
-                    <span>{f.label}</span>
-                    <div className="flex shrink-0 items-center gap-2">
+                  <BRow key={f.k} label={f.label}>
+                    <div className="flex items-center gap-1">
                       {f.auto && (
-                        <button
-                          type="button"
-                          onClick={() => onParam(info.id, f.k, isAuto ? hex : "")}
-                          className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-slate-900"
-                        >
+                        <button type="button" onClick={() => onParam(info.id, f.k, isAuto ? hex : "")} className={`${B_BTN} flex-1`}>
                           {isAuto ? "Tự động" : "Về tự động"}
                         </button>
                       )}
                       {!isAuto && (
-                        <label
-                          title={f.label}
-                          style={{ backgroundColor: hex }}
-                          className="relative block h-6 w-6 cursor-pointer overflow-hidden rounded-full border border-slate-300"
-                        >
+                        <label title={f.label} style={{ backgroundColor: hex }} className="relative block h-6 min-w-0 flex-1 cursor-pointer overflow-hidden rounded-[5px] border border-black/40">
                           <span className="sr-only">{f.label}</span>
-                          <input
-                            type="color"
-                            value={hex}
-                            onChange={(e) => onParam(info.id, f.k, e.target.value)}
-                            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                          />
+                          <input type="color" value={hex} onChange={(e) => onParam(info.id, f.k, e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
                         </label>
                       )}
                     </div>
-                  </div>
+                  </BRow>
                 );
               }
               if (f.type === "check") {
-                return (
-                  <label key={f.k} className="flex items-center gap-2.5 text-xs font-medium text-slate-600">
-                    <input
-                      type="checkbox"
-                      checked={!!info.params[f.k]}
-                      onChange={(e) => onParam(info.id, f.k, e.target.checked)}
-                      className="h-4 w-4 accent-black"
-                    />
-                    {f.label}
-                  </label>
-                );
+                return <BCheck key={f.k} label={f.label} checked={!!info.params[f.k]} onChange={(v) => onParam(info.id, f.k, v)} />;
               }
               const step = f.step ?? 0.01;
               const val = typeof info.params[f.k] === "number" ? (info.params[f.k] as number) : (f.min ?? 0);
-              return (
-                <Slider
-                  key={f.k}
-                  label={f.label}
-                  value={val}
-                  min={f.min ?? 0}
-                  max={f.max ?? 1}
-                  step={step}
-                  display={fmt(val, step)}
-                  onChange={(v) => onParam(info.id, f.k, v)}
-                />
-              );
+              return <BSlider key={f.k} label={f.label} value={val} min={f.min ?? 0} max={f.max ?? 1} step={step} display={fmt(val, step)} onChange={(v) => onParam(info.id, f.k, v)} />;
             })}
-          </div>
-        </details>
+        </BPanel>
       ))}
 
-      <button type="button" onClick={() => onReset(info.id)} className={ctl}>
+      <button type="button" onClick={() => onReset(info.id)} className={B_BTN}>
         Đặt lại
       </button>
-    </div>
+    </BPanel>
   );
 }
 
@@ -2047,7 +2113,7 @@ export function Studio3DUtility() {
   );
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+1px)] z-10 flex flex-col bg-slate-100 text-slate-900 lg:grid lg:grid-cols-[17rem_minmax(0,1fr)_19.5rem] lg:grid-rows-[minmax(0,1fr)]">
+    <div className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+1px)] z-10 flex flex-col bg-slate-100 text-slate-900 lg:grid lg:grid-cols-[17rem_minmax(0,1fr)_21rem] lg:grid-rows-[minmax(0,1fr)]">
       {/* ===== Cột trái: thư viện vật liệu (trên điện thoại nằm ở tab Thư viện) ===== */}
       <aside aria-label="Material settings" className="hidden min-h-0 flex-col border-r border-slate-200 bg-white lg:flex">
         {materialsPanel}
@@ -2185,9 +2251,9 @@ export function Studio3DUtility() {
         )}
       </main>
 
-      {/* ===== Cột phải: bảng chỉnh (thanh tab biểu tượng, tab đang mở hiện tên) ===== */}
-      <section className="flex max-h-[44dvh] min-h-0 flex-col border-t border-slate-200 bg-white lg:max-h-none lg:border-l lg:border-t-0">
-        <nav aria-label="Nhóm chỉnh sửa" className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 p-2 [scrollbar-width:none] lg:grid lg:grid-cols-4 [&::-webkit-scrollbar]:hidden">
+      {/* ===== Cột phải: bảng Properties kiểu Blender (thanh tab biểu tượng dọc + các panel gập được) ===== */}
+      <section className="flex max-h-[44dvh] min-h-0 border-t border-black/60 bg-[#282828] text-[#ececec] lg:max-h-none lg:border-l lg:border-t-0">
+        <nav aria-label="Nhóm chỉnh sửa" className="flex w-10 shrink-0 flex-col items-center gap-1 overflow-y-auto bg-[#1f1f1f] py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {tabs.map((t) => {
             const on = t.id === cur;
             return (
@@ -2198,89 +2264,97 @@ export function Studio3DUtility() {
                 aria-label={t.label}
                 aria-current={on ? "page" : undefined}
                 onClick={() => setTab(t.id)}
-                className={`flex h-12 min-w-[3.6rem] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[10.5px] font-medium leading-none transition lg:min-w-0 ${
-                  on ? "bg-slate-900 text-white shadow-sm" : "text-slate-500 hover:bg-slate-100 hover:text-slate-950"
+                className={`grid h-8 w-8 shrink-0 place-items-center rounded-md transition focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/70 ${
+                  on ? "bg-[#4a4a4a] text-white" : "text-[#a8a8a8] hover:bg-[#333333] hover:text-white"
                 } ${t.id === "library" ? "lg:hidden" : ""}`}
               >
                 {t.icon}
-                <span className="truncate">{t.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 [scrollbar-width:thin]">
-          {cur !== "library" && <h2 className="mb-3 text-sm font-semibold tracking-tight text-slate-900">{tabs.find((t) => t.id === cur)?.label}</h2>}
-          {cur === "model" && (
-            <ul className="space-y-1.5" aria-label="Mẫu chai">
-              {STUDIO_MODELS.map((m) => {
-                const on = m.id === modelId;
-                return (
-                  <li key={m.id}>
-                    <button
-                      type="button"
-                      aria-pressed={on}
-                      disabled={phase === "loading"}
-                      onClick={() => (on && ready ? undefined : void loadModel(m))}
-                      className={`flex w-full items-center gap-3 rounded-xl border p-2 text-left transition disabled:cursor-wait ${
-                        on ? "border-slate-900 bg-slate-50" : "border-transparent hover:bg-slate-50"
-                      }`}
-                    >
-                      {m.thumb ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={m.thumb} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-slate-100 object-cover" />
-                      ) : (
-                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-slate-900 text-white">
-                          <CubeIcon className="h-5 w-5" />
-                        </span>
-                      )}
-                      <span className="min-w-0 truncate text-[13px] font-semibold text-slate-900">{m.name}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {ready && cur === "library" && <div className="-m-4 h-[calc(44dvh-4.5rem)] lg:hidden">{materialsPanel}</div>}
-
-          {ready && cur === "bg" && (
-            <div>
-              <Block title="Màu nền">
-                <div className="flex flex-wrap items-center gap-2">
-                  {BG_COLORS.map((c) => (
-                    <Swatch key={c} color={c} label={c} active={!bgTransparent && bgHex.toLowerCase() === c} onClick={() => changeBg(c)} />
-                  ))}
-                  <ColorPick value={bgHex} label="Màu khác" onChange={changeBg} />
-                </div>
-                <Check label="Trong suốt" checked={bgTransparent} onChange={changeTransparent} />
-              </Block>
-              <Block title="Hiển thị">
-                <Check label="Lưới sàn" checked={showGrid} disabled={bgTransparent} onChange={changeGrid} />
-                <Check label="Trục XYZ" checked={showAxes} onChange={setShowAxes} />
-              </Block>
-              <Block title="Khung">
-                <Slider label="Cỡ khung" value={frameScale} min={0.4} max={1} step={0.01} display={`${Math.round(frameScale * 100)}%`} onChange={setFrameScale} />
-              </Block>
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-1.5 [scrollbar-color:#555_transparent] [scrollbar-width:thin]">
+          {cur !== "library" && (
+            <div className="mb-1.5 flex h-7 items-center gap-2 rounded-md bg-[#1d1d1d] px-2 text-[12px]">
+              <span className="shrink-0 text-[#a8a8a8] [&>svg]:h-4 [&>svg]:w-4">{tabs.find((t) => t.id === cur)?.icon}</span>
+              <span className="truncate font-medium">{tabs.find((t) => t.id === cur)?.label}</span>
+              {cur === "model" && active?.name && <span className="truncate text-[#8a8a8a]">/ {active.name}</span>}
             </div>
           )}
 
+          {cur === "model" && (
+            <BPanel title="Mẫu chai">
+              <ul className="-mx-1 space-y-0.5" aria-label="Mẫu chai">
+                {STUDIO_MODELS.map((m) => {
+                  const on = m.id === modelId;
+                  return (
+                    <li key={m.id}>
+                      <button
+                        type="button"
+                        aria-pressed={on}
+                        disabled={phase === "loading"}
+                        onClick={() => (on && ready ? undefined : void loadModel(m))}
+                        className={`flex w-full items-center gap-2 rounded-[5px] px-1.5 py-1 text-left transition disabled:cursor-wait ${on ? "bg-[#4772b3] text-white" : "text-[#d8d8d8] hover:bg-[#404040]"}`}
+                      >
+                        {m.thumb ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={m.thumb} alt="" className="h-7 w-7 shrink-0 rounded-[4px] bg-[#232323] object-cover" />
+                        ) : (
+                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[#232323] text-[#d8d8d8]">
+                            <CubeIcon className="h-4 w-4" />
+                          </span>
+                        )}
+                        <span className="min-w-0 truncate text-[12px]">{m.name}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </BPanel>
+          )}
+
+          {ready && cur === "library" && <div className="-m-1.5 h-[calc(44dvh-1rem)] bg-white text-slate-900 lg:hidden">{materialsPanel}</div>}
+
+          {ready && cur === "bg" && (
+            <>
+              <BPanel title="Màu nền">
+                <BRow label="Màu">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {BG_COLORS.map((c) => (
+                      <BSwatch key={c} color={c} label={c} active={!bgTransparent && bgHex.toLowerCase() === c} onClick={() => changeBg(c)} />
+                    ))}
+                    <BColorPick value={bgHex} label="Màu khác" onChange={changeBg} />
+                  </div>
+                </BRow>
+                <BCheck label="Trong suốt" checked={bgTransparent} onChange={changeTransparent} />
+              </BPanel>
+              <BPanel title="Hiển thị">
+                <BCheck label="Lưới sàn" checked={showGrid} disabled={bgTransparent} onChange={changeGrid} />
+                <BCheck label="Trục XYZ" checked={showAxes} onChange={setShowAxes} />
+              </BPanel>
+              <BPanel title="Khung">
+                <BSlider label="Cỡ khung" value={frameScale} min={0.4} max={1} step={0.01} display={`${Math.round(frameScale * 100)}%`} onChange={setFrameScale} />
+              </BPanel>
+            </>
+          )}
+
           {ready && cur === "light" && (
-            <div>
-              <Block>
-                <Slider label="Độ sáng" value={exposure} min={0.6} max={1.6} step={0.01} display={`${Math.round(exposure * 100)}%`} onChange={changeExposure} />
-                <Slider label="Môi trường" value={light.gain} min={0.2} max={2.5} step={0.01} display={`${Math.round(light.gain * 100)}%`} onChange={(gain) => changeLight({ gain })} />
-                <Slider label="Hướng sáng" value={light.rotate} min={-180} max={180} step={1} display={`${light.rotate}°`} onChange={(rotate) => changeLight({ rotate })} />
-              </Block>
-              <Block>
-                <Segmented
+            <>
+              <BPanel title="Ánh sáng">
+                <BSlider label="Độ sáng" value={exposure} min={0.6} max={1.6} step={0.01} display={`${Math.round(exposure * 100)}%`} onChange={changeExposure} />
+                <BSlider label="Môi trường" value={light.gain} min={0.2} max={2.5} step={0.01} display={`${Math.round(light.gain * 100)}%`} onChange={(gain) => changeLight({ gain })} />
+                <BSlider label="Hướng sáng" value={light.rotate} min={-180} max={180} step={1} display={`${light.rotate}°`} onChange={(rotate) => changeLight({ rotate })} />
+              </BPanel>
+              <BPanel title="Tông màu">
+                <BSeg
                   label="Kiểu màu"
                   value={light.tone}
                   options={(["Neutral", "ACES", "AgX"] as const).map((t) => ({ value: t, label: TONE_LABEL[t] }))}
                   onChange={(tone) => changeLight({ tone })}
                 />
-              </Block>
-              <Block title="HDRI">
+              </BPanel>
+              <BPanel title="HDRI">
                 <input
                   ref={hdriInput}
                   type="file"
@@ -2293,36 +2367,32 @@ export function Studio3DUtility() {
                     if (f) pickHdri(f);
                   }}
                 />
-                <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => hdriInput.current?.click()} className={ctl} title=".hdr / .exr">
-                    <span className="truncate">{hdriName ?? "Chọn file"}</span>
-                  </button>
-                  {hdriName && (
-                    <button type="button" onClick={() => pickHdri(null)} title="Bỏ HDRI" aria-label="Bỏ HDRI" className={`${iconBtn} border border-slate-200`}>
-                      ×
+                <BRow label="Tệp">
+                  <div className="flex items-center gap-1">
+                    <button type="button" onClick={() => hdriInput.current?.click()} className={B_BTN} title=".hdr / .exr">
+                      <span className="truncate">{hdriName ?? "Chọn file"}</span>
                     </button>
-                  )}
-                </div>
-              </Block>
-              <Block>
-                <Check label="Chế độ nhẹ" checked={lite} onChange={changeLite} />
-              </Block>
-            </div>
+                    {hdriName && (
+                      <button type="button" onClick={() => pickHdri(null)} title="Bỏ HDRI" aria-label="Bỏ HDRI" className="grid h-6 w-6 shrink-0 place-items-center rounded-[5px] bg-[#545454] text-[13px] leading-none text-[#ececec] hover:bg-[#656565]">
+                        ×
+                      </button>
+                    )}
+                  </div>
+                </BRow>
+              </BPanel>
+              <BPanel title="Hiệu năng">
+                <BCheck label="Chế độ nhẹ" checked={lite} onChange={changeLite} />
+              </BPanel>
+            </>
           )}
 
-          {ready && cur === "material" && (
-            <div className="space-y-5">
-              {tunes.map((t) => (
-                <TunePanel key={t.id} info={t} onParam={changeTuneParam} onKind={changeTuneKind} onPreset={changeTunePreset} onReset={resetTuneOne} />
-              ))}
-            </div>
-          )}
+          {ready && cur === "material" && tunes.map((t) => <TunePanel key={t.id} info={t} onParam={changeTuneParam} onKind={changeTuneKind} onPreset={changeTunePreset} onReset={resetTuneOne} />)}
 
           {ready && cur === "export" && (
-            <div>
-              <Block title="Kích thước (px)">
-                <Segmented
-                  label="Kích thước ảnh"
+            <>
+              <BPanel title="Kích thước ảnh">
+                <BSeg
+                  label="Cạnh (px)"
                   value={exportSize}
                   options={EXPORT_SIZES.map((s) => ({
                     value: s as number,
@@ -2332,24 +2402,12 @@ export function Studio3DUtility() {
                   }))}
                   onChange={setExportSize}
                 />
-              </Block>
-              <Block title="Độ mịn">
-                <Segmented
-                  label="Độ mịn ảnh"
-                  value={exportSamples}
-                  options={EXPORT_SAMPLES.map((q) => ({ value: q.n as number, label: q.label }))}
-                  onChange={setExportSamples}
-                />
-              </Block>
-              <Block>
-                <Check
-                  label="Nền trong suốt"
-                  checked={exportTransparent || bgTransparent}
-                  disabled={bgTransparent}
-                  onChange={setExportTransparent}
-                />
-              </Block>
-            </div>
+              </BPanel>
+              <BPanel title="Chất lượng">
+                <BSeg label="Độ mịn" value={exportSamples} options={EXPORT_SAMPLES.map((q) => ({ value: q.n as number, label: q.label }))} onChange={setExportSamples} />
+                <BCheck label="Nền trong suốt" checked={exportTransparent || bgTransparent} disabled={bgTransparent} onChange={setExportTransparent} />
+              </BPanel>
+            </>
           )}
         </div>
       </section>
