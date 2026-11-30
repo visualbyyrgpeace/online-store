@@ -28,12 +28,14 @@ export type FieldDef = {
   step?: number;
   /** Chỉ hiện ô này khi điều kiện đúng. */
   when?: (p: TuneParams) => boolean;
+  /** Ô màu có chế độ "tự động" (giá trị rỗng = để engine tự tính). */
+  auto?: boolean;
 };
 
 const range = (k: string, label: string, group: string, min: number, max: number, step: number, when?: FieldDef["when"]): FieldDef => ({
   k, label, group, type: "range", min, max, step, when,
 });
-const color = (k: string, label: string, group: string): FieldDef => ({ k, label, group, type: "color" });
+const color = (k: string, label: string, group: string, auto = false): FieldDef => ({ k, label, group, type: "color", auto });
 const check = (k: string, label: string, group: string): FieldDef => ({ k, label, group, type: "check" });
 const trans = (p: TuneParams) => Number(p.transmission) > 0;
 
@@ -64,11 +66,16 @@ export const TUNE_FIELDS: Record<TuneKind, FieldDef[]> = {
     check("double", "Hai mặt (vỏ mỏng, nhìn xuyên)", "Bề mặt"),
   ],
   water: [
-    color("color", "Màu nước", "Màu"),
-    range("absorb", "Độ đậm màu", "Màu", 0, 1, 0.01),
-    range("tint", "Phủ màu lớp mặt", "Màu", 0, 1, 0.01),
-    range("deepSat", "Đậm và rực hơn ở chỗ dày", "Màu", 0, 1, 0.01),
+    color("color", "Màu nước", "Màu cơ bản"),
+    range("hue", "Chỉnh sắc độ (xoay màu)", "Màu cơ bản", -90, 90, 1),
+    range("sat", "Độ bão hòa", "Màu cơ bản", 0, 2, 0.01),
+    range("light", "Độ sáng của màu", "Màu cơ bản", 0.3, 1.7, 0.01),
+    range("tint", "Phủ màu lớp mặt", "Màu cơ bản", 0, 1, 0.01),
+    range("absorb", "Độ đậm màu theo độ dày", "Màu chỗ dày", 0, 1, 0.01),
+    color("deepColor", "Màu chỗ dày (đáy, giữa chai)", "Màu chỗ dày", true),
+    range("deepSat", "Đậm và rực hơn ở chỗ dày", "Màu chỗ dày", 0, 1, 0.01),
     range("turbidity", "Độ đục (tán xạ bên trong)", "Độ đục và chiều sâu", 0, 1, 0.01),
+    color("scatterColor", "Màu ánh sáng tán xạ (nước đục)", "Độ đục và chiều sâu", true),
     range("chord", "Độ sâu theo đường đi thật (đáy, giữa đục hơn mép)", "Độ đục và chiều sâu", 0, 1, 0.01),
     range("thickness", "Độ dày (x đường kính)", "Khúc xạ", 0, 1.5, 0.01),
     range("ior", "IOR (nước = 1.333)", "Khúc xạ", 1, 1.6, 0.002),
@@ -83,7 +90,7 @@ export const TUNE_FIELDS: Record<TuneKind, FieldDef[]> = {
 export const DEFAULT_PARAMS: Record<TuneKind, TuneParams> = {
   plastic: { color: "#2f6fe0", roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.08, specular: 1, ior: 1.46, sheen: 0, transmission: 0, thickness: 0.05, absorb: 0.3, opacity: 1, double: false },
   glass: { color: "#e4f4ee", tint: 0, absorb: 0.15, thickness: 0.08, ior: 1.52, roughness: 0, specular: 1, dispersion: 0, double: true },
-  water: { color: "#8fd0ff", tint: 0.35, absorb: 0.5, thickness: 0.7, ior: 1.333, roughness: 0.02, specular: 1, double: true, turbidity: 0, deepSat: 0, surface: 0, chord: 0, bend: 1 },
+  water: { color: "#8fd0ff", tint: 0.35, absorb: 0.5, thickness: 0.7, ior: 1.333, roughness: 0.02, specular: 1, double: true, turbidity: 0, deepSat: 0, surface: 0, chord: 0, bend: 1, hue: 0, sat: 1, light: 1, deepColor: "", scatterColor: "" },
 };
 
 /** Mẫu nhanh lấy nguyên từ Material Studio. */
@@ -107,6 +114,13 @@ export const TUNE_PRESETS: Record<TuneKind, { name: string; p: TuneParams }[]> =
     {"name": "Kính mờ (nhám)", "p": {"color": "#ffffff", "tint": 0, "absorb": 0, "roughness": 0.35, "ior": 1.52, "thickness": 0.08}},
   ],
   water: [
+    {"name": "Nước lọc tự nhiên (xanh nhạt khi dày)", "p": {"color": "#e8f6fb", "tint": 0, "absorb": 0.1, "deepColor": "#6fc3e6", "deepSat": 0.2, "thickness": 1, "ior": 1.333, "roughness": 0, "specular": 1, "turbidity": 0, "surface": 0.3, "chord": 0.1, "bend": 1.3, "double": true}},
+    {"name": "Cola / nước ngọt nâu", "p": {"color": "#3a1608", "tint": 0.25, "absorb": 0.9, "deepColor": "#7a2c0c", "deepSat": 0.5, "thickness": 0.9, "ior": 1.345, "roughness": 0.01, "specular": 1, "turbidity": 0.02, "surface": 1, "chord": 0.2, "bend": 0.9, "double": true}},
+    {"name": "Cà phê đen", "p": {"color": "#2a1a10", "tint": 0.35, "absorb": 0.92, "deepColor": "#4a230c", "deepSat": 0.3, "thickness": 0.9, "ior": 1.34, "roughness": 0.01, "specular": 1, "turbidity": 0.1, "surface": 1, "chord": 0.2, "bend": 0.6, "double": true}},
+    {"name": "Cà phê sữa", "p": {"color": "#b98a62", "tint": 0.6, "absorb": 0.5, "scatterColor": "#d9b48a", "deepSat": 0.3, "thickness": 0.8, "ior": 1.35, "roughness": 0.02, "specular": 1, "turbidity": 0.85, "surface": 1, "chord": 0.5, "bend": 0.3, "double": true}},
+    {"name": "Trà xanh", "p": {"color": "#b9c23a", "tint": 0.12, "absorb": 0.5, "deepColor": "#7f8a1a", "deepSat": 0.5, "thickness": 0.9, "ior": 1.34, "roughness": 0.01, "specular": 1, "turbidity": 0.06, "surface": 0.7, "chord": 0.4, "bend": 1, "double": true}},
+    {"name": "Nước nho / mận", "p": {"color": "#5a1a5f", "tint": 0.2, "absorb": 0.8, "deepColor": "#3d0f4a", "deepSat": 0.6, "thickness": 0.9, "ior": 1.34, "roughness": 0.02, "specular": 1, "turbidity": 0.2, "surface": 1, "chord": 0.4, "bend": 0.9, "double": true}},
+    {"name": "Nước chanh / soda chanh", "p": {"color": "#e9f3d0", "tint": 0.1, "absorb": 0.2, "thickness": 1, "ior": 1.335, "roughness": 0.01, "specular": 1, "turbidity": 0.05, "deepSat": 0.2, "surface": 0.6, "chord": 0.2, "bend": 1.2, "double": true}},
     {"name": "Nước lọc (trong suốt)", "p": {"color": "#d4ecf6", "tint": 0, "absorb": 0.04, "thickness": 1, "ior": 1.333, "roughness": 0, "specular": 1, "turbidity": 0, "deepSat": 0, "surface": 0, "chord": 0, "bend": 1.3, "double": true}},
     {"name": "Nước khoáng (xanh rất nhẹ)", "p": {"color": "#b8e0ee", "tint": 0.02, "absorb": 0.14, "thickness": 1, "ior": 1.333, "roughness": 0, "specular": 1, "turbidity": 0.02, "deepSat": 0.2, "surface": 0, "chord": 0.2, "bend": 1.3, "double": true}},
     {"name": "Nước ép táo (vàng, trong)", "p": {"color": "#e6b02e", "tint": 0.14, "absorb": 0.55, "thickness": 0.9, "ior": 1.34, "roughness": 0.02, "specular": 1, "turbidity": 0.12, "deepSat": 0.7, "surface": 1, "chord": 0.5, "bend": 1, "double": true}},
@@ -161,15 +175,22 @@ function hslToRgb([h, s, l]: RGB): RGB {
 }
 
 /** Nước ép ngoài đời ở chỗ dày có màu sâu và rực hơn chỗ mỏng. */
-function deepen(hex: string, s: number): RGB {
-  const c = hexToLin(hex);
+function deepenRGB(c: RGB, s: number): RGB {
   if (!(s > 0)) return c;
   const [h, sat, l] = rgbToHsl(c);
   return hslToRgb([h, Math.min(1, sat * (1 + s)), Math.max(0.04, l * (1 - 0.35 * s))]);
 }
 
+/** Xoay sắc độ (độ), nhân độ bão hòa và độ sáng, tính trong HSL tuyến tính như deepenRGB. */
+function adjustRGB(c: RGB, hueDeg: number, sat: number, light: number): RGB {
+  if (hueDeg === 0 && sat === 1 && light === 1) return c;
+  const [h, s, l] = rgbToHsl(c);
+  const nh = (((h + hueDeg / 360) % 1) + 1) % 1;
+  return hslToRgb([nh, clamp01(s * sat), clamp01(l * light)]);
+}
+
 const lerp3 = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const mixWhite = (hex: string, t: number): RGB => lerp3([1, 1, 1], hexToLin(hex), t);
+const mixWhiteRGB = (c: RGB, t: number): RGB => lerp3([1, 1, 1], c, t);
 
 /* ---------- kiểu tối thiểu của vật liệu / hộp bao ---------- */
 
@@ -376,10 +397,19 @@ export function applyTune(e: TuneEntry) {
   } else {
     const isWater = e.kind === "water";
     const tb = isWater ? num(p, "turbidity") : 0;
-    let c = mixWhite(col, num(p, "tint"));
-    if (tb > 0) c = lerp3(c, deepen(col, num(p, "deepSat") * 0.5), Math.min(1, tb * 1.6));
-    m.color.setRGB(...c);
+    // màu cơ bản (nước có thể xoay sắc độ, chỉnh bão hòa và độ sáng)
+    let base = hexToLin(col);
+    if (isWater) base = adjustRGB(base, num(p, "hue"), num(p, "sat", 1), num(p, "light", 1));
+    const deepSat = num(p, "deepSat");
+    const deepHex = str(p, "deepColor", "");
+    const scatterHex = str(p, "scatterColor", "");
     // đục = một phần ánh sáng bị tán xạ (hiện như màu khuếch tán), phần còn lại xuyên qua
+    let c = mixWhiteRGB(base, num(p, "tint"));
+    if (tb > 0) {
+      const target = scatterHex ? hexToLin(scatterHex) : deepenRGB(base, deepSat * 0.5);
+      c = lerp3(c, target, Math.min(1, tb * 1.6));
+    }
+    m.color.setRGB(...c);
     m.roughness = Math.min(1, num(p, "roughness") + tb * 0.1);
     m.clearcoat = isWater ? num(p, "surface") : 0;
     m.clearcoatRoughness = 0.02;
@@ -391,7 +421,8 @@ export function applyTune(e: TuneEntry) {
       const bend = Math.max(0.02, num(p, "bend", 1));
       m.thickness = num(p, "thickness") * u * bend;
       if (m.attenuationDistance !== Infinity) m.attenuationDistance *= bend * e.densityFactor;
-      m.attenuationColor.setRGB(...deepen(col, num(p, "deepSat")));
+      // màu chỗ dày: tự động từ màu cơ bản, hoặc màu riêng (nước ngoài đời mỏng thì nhạt, dày thì đậm và đổi tông)
+      m.attenuationColor.setRGB(...deepenRGB(deepHex ? hexToLin(deepHex) : base, deepSat));
     }
     m.dispersion = num(p, "dispersion");
     m.opacity = 1;
@@ -440,7 +471,9 @@ export function setTuneKind(e: TuneEntry, kind: TuneKind) {
 export function applyTunePreset(e: TuneEntry, index: number) {
   const preset = TUNE_PRESETS[e.kind][index];
   if (!preset) return;
-  e.params = { ...e.params, ...preset.p };
+  // nước: chọn mẫu thì đưa các ô chỉnh màu mới về mặc định để mẫu hiện đúng như thiết kế
+  const reset: TuneParams = e.kind === "water" ? { hue: 0, sat: 1, light: 1, deepColor: "", scatterColor: "" } : {};
+  e.params = { ...e.params, ...reset, ...preset.p };
   applyTune(e);
 }
 

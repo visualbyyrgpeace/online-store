@@ -283,11 +283,39 @@ function TunePanel({
             .filter((f) => f.group === g)
             .map((f) => {
               if (f.type === "color") {
-                const hex = typeof info.params[f.k] === "string" ? (info.params[f.k] as string) : "#ffffff";
+                const raw = typeof info.params[f.k] === "string" ? (info.params[f.k] as string) : "";
+                const isAuto = !!f.auto && raw === "";
+                const fallback = typeof info.params.color === "string" ? (info.params.color as string) : "#ffffff";
+                const hex = raw || fallback;
                 return (
                   <div key={f.k} className="flex items-center justify-between gap-3 text-xs font-medium text-slate-600">
                     <span>{f.label}</span>
-                    <ColorPick value={hex} label={f.label} onChange={(h) => onParam(info.id, f.k, h)} />
+                    <div className="flex shrink-0 items-center gap-2">
+                      {f.auto && (
+                        <button
+                          type="button"
+                          onClick={() => onParam(info.id, f.k, isAuto ? hex : "")}
+                          className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-slate-900"
+                        >
+                          {isAuto ? "Tự động · chọn màu riêng" : "Về tự động"}
+                        </button>
+                      )}
+                      {!isAuto && (
+                        <label
+                          title={f.label}
+                          style={{ backgroundColor: hex }}
+                          className="relative block h-8 w-8 cursor-pointer overflow-hidden rounded-full border border-slate-300 shadow-inner"
+                        >
+                          <span className="sr-only">{f.label}</span>
+                          <input
+                            type="color"
+                            value={hex}
+                            onChange={(e) => onParam(info.id, f.k, e.target.value)}
+                            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                          />
+                        </label>
+                      )}
+                    </div>
                   </div>
                 );
               }
