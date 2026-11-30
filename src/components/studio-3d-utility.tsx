@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   DEFAULT_ADJUST,
@@ -65,7 +64,7 @@ import {
   type TuneInfo,
   type TuneKind,
 } from "@/lib/studio-3d-materials";
-import { STUDIO_BRAND, STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
+import { STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
 import { PresetLibrary } from "@/components/studio-3d-presets";
 import { AxisGizmo, type AxisDir } from "@/components/studio-3d-gizmo";
 import { useAuth } from "@/hooks/use-auth";
@@ -81,7 +80,6 @@ import {
 import { adminErrorMessage } from "@/utils/errors";
 import { validateImageFile } from "@/utils/image";
 import {
-  ChevronLeftIcon,
   CopyImageIcon,
   CubeIcon,
   DownloadIcon,
@@ -2071,15 +2069,8 @@ export function Studio3DUtility() {
               : undefined
         }
       >
-        {/* ===== Nổi trên khung 3D: thoát + tên (trái) · đặt lại / sao chép / xuất (phải) ===== */}
-        <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-white/90 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.25)] backdrop-blur p-1 pr-3">
-          <Link href="/utilities" title="Thoát" aria-label="Thoát 3D Studio" className={iconBtn}>
-            <ChevronLeftIcon className="h-5 w-5" />
-          </Link>
-          <span className="text-sm font-semibold tracking-tight text-slate-900">{STUDIO_BRAND.title}</span>
-          {active?.name && <span className="hidden max-w-[10rem] truncate border-l border-slate-200 pl-2 text-xs text-slate-400 sm:block">{active.name}</span>}
-        </div>
-        <div className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-white/90 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.25)] backdrop-blur p-1">
+        {/* ===== Nổi trên khung 3D (góc trên trái): đặt lại / sao chép / xuất PNG ===== */}
+        <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-white/90 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.25)] backdrop-blur p-1">
           <button type="button" disabled={!ready} onClick={resetAll} title="Đặt lại tất cả" aria-label="Đặt lại tất cả" className={iconBtn}>
             <RefreshIcon className="h-[18px] w-[18px]" />
           </button>
