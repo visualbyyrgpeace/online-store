@@ -55,12 +55,17 @@ import {
 import { STUDIO_BRAND, STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
 import { validateImageFile } from "@/utils/image";
 import {
-  ChevronDownIcon,
   CopyImageIcon,
   CubeIcon,
   DownloadIcon,
+  DropletIcon,
+  FocusIcon,
   ImageIcon,
+  LayersIcon,
   RefreshIcon,
+  RotateIcon,
+  SquareDashedIcon,
+  SunIcon,
 } from "@/components/utilities/tool-icons";
 
 /* ---------- giao diện nhỏ dùng lại ---------- */
@@ -69,8 +74,6 @@ const btn =
   "inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-800 transition hover:border-slate-900 disabled:cursor-not-allowed disabled:opacity-50";
 const btnPrimary =
   "inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-black px-4 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300";
-const chip =
-  "inline-flex h-9 items-center justify-center rounded-full border px-3 text-xs font-medium backdrop-blur transition";
 
 const WATER_COLORS = [
   { name: "Nước lọc", hex: "#bfe6ff" },
@@ -106,29 +109,13 @@ const VIEWS: { id: ViewName; label: string }[] = [
   { id: "top", label: "Trên" },
 ];
 
-function Section({
-  title,
-  defaultOpen = true,
-  children,
-}: {
-  title: string;
-  defaultOpen?: boolean;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
+/** Ô nhóm các chỉnh sửa cùng loại (nền xám nhạt, bo góc). */
+function Block({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <section className="border-b border-slate-100">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
-      >
-        <span className="text-[13px] font-semibold text-slate-900">{title}</span>
-        <ChevronDownIcon className={`h-4 w-4 text-slate-400 transition ${open ? "rotate-180" : ""}`} />
-      </button>
-      {open && <div className="space-y-3.5 px-4 pb-4">{children}</div>}
-    </section>
+    <div className="rounded-xl bg-slate-50 p-3">
+      {title && <p className="mb-2.5 text-xs font-medium text-slate-500">{title}</p>}
+      <div className="space-y-3.5">{children}</div>
+    </div>
   );
 }
 
@@ -251,10 +238,6 @@ function Segmented<T extends string | number>({
       ))}
     </div>
   );
-}
-
-function PanelLabel({ children }: { children: ReactNode }) {
-  return <p className="mb-1.5 text-xs font-medium text-slate-600">{children}</p>;
 }
 
 /* ---------- bảng chỉnh sâu một vật liệu (nước / nhựa / thủy tinh) ---------- */
@@ -403,6 +386,7 @@ function TunePanel({
 /* ---------- thành phần chính ---------- */
 
 type Phase = "loading" | "ready" | "error";
+type TabId = "model" | "color" | "label" | "bg" | "light" | "material" | "export";
 
 const DEFAULT_WATER: WaterParams = { tint: 0.35, turbidity: 0 };
 
@@ -415,7 +399,6 @@ function waterParamsFrom(cfg: Record<string, unknown>): WaterParams {
 
 export function Studio3DUtility() {
   const hostRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
   const storeRef = useRef<PartStore | null>(null);
   const bgColorRef = useRef<Col | null>(null);
@@ -463,6 +446,7 @@ export function Studio3DUtility() {
   const [exposure, setExposure] = useState(1);
   const [autoRotate, setAutoRotate] = useState(false);
   const [lite, setLite] = useState(false);
+  const [tab, setTab] = useState<TabId>("model");
   const [frameScale, setFrameScale] = useState(0.8); // cạnh khung vuông / cạnh ngắn của khung nhìn
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
 
@@ -480,7 +464,7 @@ export function Studio3DUtility() {
 
   // Theo dõi kích thước khung nhìn để vẽ khung vuông ở giữa.
   useEffect(() => {
-    const el = stageRef.current;
+    const el = hostRef.current;
     if (!el) return;
     const update = () => setStageSize({ w: el.clientWidth, h: el.clientHeight });
     update();
@@ -967,28 +951,44 @@ export function Studio3DUtility() {
   const ready = phase === "ready";
   const active = STUDIO_MODELS.find((m) => m.id === modelId);
 
+  const allTabs: { id: TabId; label: string; icon: ReactNode }[] = [
+    { id: "model", label: "Mẫu chai", icon: <CubeIcon className="h-5 w-5" /> },
+    ...(hasWater || hasCap ? [{ id: "color" as const, label: "Màu sắc", icon: <DropletIcon className="h-5 w-5" /> }] : []),
+    ...(hasLabel ? [{ id: "label" as const, label: "Nhãn", icon: <ImageIcon className="h-5 w-5" /> }] : []),
+    { id: "bg", label: "Nền", icon: <SquareDashedIcon className="h-5 w-5" /> },
+    { id: "light", label: "Ánh sáng", icon: <SunIcon className="h-5 w-5" /> },
+    ...(tunes.length > 0 ? [{ id: "material" as const, label: "Vật liệu", icon: <LayersIcon className="h-5 w-5" /> }] : []),
+    { id: "export", label: "Xuất ảnh", icon: <DownloadIcon className="h-5 w-5" /> },
+  ];
+  const tabs = ready ? allTabs : allTabs.slice(0, 1);
+  const cur = tabs.find((t) => t.id === tab)?.id ?? "model";
+
+  const tool =
+    "grid h-11 w-11 place-items-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40";
+
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      {/* ===== Khung 3D (bên trái) ===== */}
-      <div className="min-w-0">
-        <div
-          ref={stageRef}
-          className="relative h-[62vh] min-h-[380px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 lg:h-[calc(100vh-11rem)] lg:min-h-[560px]"
-          style={
-            ready && bgTransparent
-              ? {
-                  backgroundImage:
-                    "linear-gradient(45deg,#e5e7eb 25%,transparent 25%,transparent 75%,#e5e7eb 75%),linear-gradient(45deg,#e5e7eb 25%,#fff 25%,#fff 75%,#e5e7eb 75%)",
-                  backgroundSize: "20px 20px",
-                  backgroundPosition: "0 0,10px 10px",
-                }
+    <div className="relative">
+      {/* ===== Khung 3D toàn màn hình ===== */}
+      <div
+        className="relative h-[62vh] min-h-[380px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 lg:h-[calc(100vh-11rem)] lg:min-h-[600px]"
+        style={
+          ready && bgTransparent
+            ? {
+                backgroundImage:
+                  "linear-gradient(45deg,#e5e7eb 25%,transparent 25%,transparent 75%,#e5e7eb 75%),linear-gradient(45deg,#e5e7eb 25%,#fff 25%,#fff 75%,#e5e7eb 75%)",
+                backgroundSize: "20px 20px",
+                backgroundPosition: "0 0,10px 10px",
+              }
+            : ready
+              ? { backgroundColor: bgHex }
               : undefined
-          }
-        >
+        }
+      >
+        {/* Vùng nhìn: không nằm dưới bảng điều chỉnh, nên khung vuông luôn ở giữa phần còn trống */}
+        <div className="absolute inset-y-0 left-0 right-0 lg:right-[24.5rem]">
           {/* canvas của viewer được gắn vào đây; React không đặt phần tử con vào div này */}
           <div ref={hostRef} className="absolute inset-0" />
 
-          {/* Khung vuông nét đứt: chính là vùng sẽ được xuất thành ảnh */}
           {ready && frameSide > 0 && (
             <div className="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden="true">
               <div className="relative" style={{ width: frameSide, height: frameSide }}>
@@ -1001,7 +1001,7 @@ export function Studio3DUtility() {
           )}
 
           {phase === "loading" && (
-            <div className="absolute inset-0 grid place-items-center bg-white/70 backdrop-blur-sm" role="status" aria-live="polite">
+            <div className="absolute inset-0 grid place-items-center bg-white/60 backdrop-blur-sm" role="status" aria-live="polite">
               <div className="w-64 text-center">
                 <p className="text-sm font-medium text-slate-700">Đang tải {active?.name.toLowerCase() ?? "mẫu chai"}…</p>
                 <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200">
@@ -1027,283 +1027,287 @@ export function Studio3DUtility() {
             </div>
           )}
 
-          {ready && (
-            <>
-              <div className="absolute left-3 top-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={toggleRotate}
-                  aria-pressed={autoRotate}
-                  className={`${chip} ${autoRotate ? "border-black bg-black text-white" : "border-slate-200 bg-white/85 text-slate-800 hover:border-slate-900"}`}
-                >
-                  Tự xoay
-                </button>
-                <button type="button" onClick={resetView} className={`${chip} border-slate-200 bg-white/85 text-slate-800 hover:border-slate-900`}>
-                  Đặt lại góc nhìn
-                </button>
-              </div>
-
-              <div className="absolute inset-x-0 bottom-3 flex flex-col items-center gap-2 px-3">
-                {notice && (
-                  <p role="status" className="max-w-full rounded-lg bg-slate-900 px-3 py-1.5 text-center text-xs text-white">
-                    {notice}
-                  </p>
-                )}
-                <div className="flex gap-1 rounded-full bg-white/85 p-1 shadow-sm backdrop-blur" role="group" aria-label="Góc nhìn nhanh">
-                  {VIEWS.map((v) => (
-                    <button
-                      key={v.id}
-                      type="button"
-                      onClick={() => goView(v.id)}
-                      className="rounded-full px-3.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-900 hover:text-white"
-                    >
-                      {v.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </>
+          {ready && notice && (
+            <p role="status" className="absolute bottom-4 left-1/2 max-w-[90%] -translate-x-1/2 rounded-lg bg-slate-900 px-3 py-1.5 text-center text-xs text-white shadow-lg">
+              {notice}
+            </p>
           )}
         </div>
-      </div>
 
-      {/* ===== Bảng điều chỉnh (bên phải) ===== */}
-      <aside className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white lg:h-[calc(100vh-11rem)] lg:min-h-[560px]">
-        {/* Đầu bảng: chọn loại chai + đặt lại */}
-        <div className="border-b border-slate-100 p-4">
-          <div className="mb-2.5 flex items-center justify-between gap-3">
-            <p className="text-[13px] font-semibold text-slate-900">Loại chai</p>
+        {/* Thanh công cụ nhỏ bên trái: xoay, góc nhìn, tải ảnh */}
+        {ready && (
+          <div className="absolute left-3 top-3 flex flex-col items-center gap-1 rounded-2xl bg-white p-1.5 shadow-lg shadow-black/10 ring-1 ring-black/5">
+            <button type="button" onClick={toggleRotate} aria-pressed={autoRotate} title="Tự xoay" aria-label="Tự xoay" className={`${tool} ${autoRotate ? "bg-slate-900 text-white hover:bg-slate-700 hover:text-white" : ""}`}>
+              <RotateIcon className="h-5 w-5" />
+            </button>
+            <button type="button" onClick={resetView} title="Đặt lại góc nhìn" aria-label="Đặt lại góc nhìn" className={tool}>
+              <FocusIcon className="h-5 w-5" />
+            </button>
+            <span className="my-0.5 h-px w-7 bg-slate-200" />
+            {VIEWS.map((v) => (
+              <button key={v.id} type="button" onClick={() => goView(v.id)} title={`Góc nhìn: ${v.label}`} className="h-9 w-11 rounded-xl text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-950">
+                {v.label}
+              </button>
+            ))}
+            <span className="my-0.5 h-px w-7 bg-slate-200" />
             <button
               type="button"
-              onClick={resetAll}
-              disabled={!ready}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={exporting !== null}
+              onClick={() => void doExport("save")}
+              title="Tải ảnh PNG"
+              aria-label="Tải ảnh PNG"
+              className="grid h-11 w-11 place-items-center rounded-xl bg-black text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300"
             >
-              <RefreshIcon className="h-3.5 w-3.5" />
-              Đặt lại tất cả
+              <DownloadIcon className="h-5 w-5" />
             </button>
           </div>
-          <ul className="grid grid-cols-2 gap-2" aria-label="Danh sách loại chai">
-            {STUDIO_MODELS.map((m) => {
-              const on = m.id === modelId;
+        )}
+      </div>
+
+      {/* ===== Thanh tab + bảng điều chỉnh nổi bên phải ===== */}
+      <div className="mt-3 flex flex-col gap-2 lg:absolute lg:inset-y-3 lg:right-3 lg:mt-0 lg:flex-row lg:items-stretch">
+        <div className="flex gap-2 overflow-x-auto lg:order-2 lg:flex-col lg:self-start lg:overflow-visible">
+          <nav aria-label="Nhóm chỉnh sửa" className="flex gap-1 rounded-2xl bg-white p-1.5 shadow-lg shadow-black/10 ring-1 ring-black/5 lg:w-[4.5rem] lg:flex-col">
+            {tabs.map((t) => {
+              const on = t.id === cur;
               return (
-                <li key={m.id}>
-                  <button
-                    type="button"
-                    aria-pressed={on}
-                    title={m.description}
-                    disabled={phase === "loading"}
-                    onClick={() => (on && ready ? undefined : void loadModel(m))}
-                    className={`flex w-full items-center gap-2.5 rounded-xl border bg-white p-2 text-left transition disabled:cursor-wait ${
-                      on ? "border-slate-900 ring-1 ring-slate-900" : "border-slate-200 hover:border-slate-900"
-                    }`}
-                  >
-                    {m.thumb ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={m.thumb} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-slate-100 object-cover" />
-                    ) : (
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-950 text-white">
-                        <CubeIcon className="h-4 w-4" />
-                      </span>
-                    )}
-                    <span className="min-w-0 truncate text-xs font-semibold text-slate-950">{m.name}</span>
-                  </button>
-                </li>
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-current={on ? "page" : undefined}
+                  onClick={() => setTab(t.id)}
+                  className={`flex min-w-[4rem] flex-col items-center gap-1 rounded-xl px-1 py-2 text-[11px] font-medium transition lg:min-w-0 ${
+                    on ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+                  }`}
+                >
+                  {t.icon}
+                  <span className="leading-3">{t.label}</span>
+                </button>
               );
             })}
-          </ul>
+          </nav>
+          <button
+            type="button"
+            onClick={resetAll}
+            disabled={!ready}
+            className="flex min-w-[4rem] flex-col items-center gap-1 rounded-2xl bg-white px-1 py-2.5 text-[11px] font-medium text-slate-600 shadow-lg shadow-black/10 ring-1 ring-black/5 transition hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 lg:w-[4.5rem] lg:min-w-0"
+          >
+            <RefreshIcon className="h-5 w-5" />
+            <span className="leading-3">Đặt lại</span>
+          </button>
         </div>
 
-        {/* Thân bảng: cuộn được */}
-        <div className="min-h-0 flex-1 lg:overflow-y-auto">
-          {!ready ? (
-            <div className="p-5 text-sm leading-6 text-slate-500">
+        <aside className="min-w-0 rounded-2xl bg-white p-4 shadow-lg shadow-black/10 ring-1 ring-black/5 lg:order-1 lg:w-[18.5rem] lg:overflow-y-auto">
+          {!ready && cur === "model" && (
+            <div className="mb-4 text-sm leading-6 text-slate-500">
               <p className="font-semibold text-slate-900">{STUDIO_BRAND.title}</p>
               <p className="mt-1">{STUDIO_BRAND.tagline}</p>
             </div>
-          ) : (
-            <>
-              {(hasWater || hasCap) && (
-                <Section title="Màu sắc">
-                  {hasWater && (
-                    <div>
-                      <PanelLabel>Màu nước</PanelLabel>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {WATER_COLORS.map((c) => (
-                          <Swatch key={c.hex} color={c.hex} label={c.name} active={waterTouched && waterHex.toLowerCase() === c.hex} onClick={() => changeWater(c.hex, waterDensity)} />
-                        ))}
-                        <ColorPick value={waterHex} label="Chọn màu tự do" onChange={(hex) => changeWater(hex, waterDensity)} />
-                      </div>
-                      <div className="mt-3">
-                        <Slider
-                          label="Độ đậm của nước"
-                          value={waterDensity}
-                          min={0}
-                          max={1}
-                          step={0.01}
-                          display={waterDensity === 0.5 ? "Gốc" : `${Math.round(waterDensity * 100)}%`}
-                          onChange={(d) => changeWater(waterHex, d)}
-                        />
-                      </div>
-                    </div>
-                  )}
-                  {hasCap && (
-                    <div>
-                      <PanelLabel>Màu nắp chai</PanelLabel>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {CAP_COLORS.map((c) => (
-                          <Swatch key={c.hex} color={c.hex} label={c.name} active={capTouched && capHex.toLowerCase() === c.hex} onClick={() => changeCap(c.hex)} />
-                        ))}
-                        <ColorPick value={capHex} label="Chọn màu nắp tự do" onChange={changeCap} />
-                      </div>
-                    </div>
-                  )}
-                </Section>
-              )}
+          )}
 
-              {hasLabel && (
-                <Section title="Nhãn chai" defaultOpen={false}>
-                  <input
-                    ref={imageInput}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    className="sr-only"
-                    tabIndex={-1}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = "";
-                      if (f) void loadImage(f);
-                    }}
-                  />
-                  <div
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setImageDrag(true);
-                    }}
-                    onDragLeave={() => setImageDrag(false)}
-                    onDrop={onImageDrop}
-                    className={`flex items-center gap-3 rounded-xl border border-dashed p-3 transition ${imageDrag ? "border-slate-900 bg-slate-50" : "border-slate-300"}`}
-                  >
-                    <ImageIcon className="h-6 w-6 shrink-0 text-slate-400" />
-                    <p className="min-w-0 flex-1 text-xs leading-4 text-slate-500">Kéo thả ảnh PNG / JPG vào đây</p>
-                    <button type="button" disabled={imageBusy} onClick={() => imageInput.current?.click()} className={`${btn} h-8 shrink-0 rounded-lg px-3 text-xs`}>
-                      {imageBusy ? "Đang xử lý…" : labelOn ? "Đổi ảnh" : "Chọn ảnh"}
-                    </button>
-                  </div>
+          {cur === "model" && (
+            <div className="space-y-3">
+              <h2 className="text-base font-semibold text-slate-950">Mẫu chai</h2>
+              <ul className="space-y-2" aria-label="Danh sách loại chai">
+                {STUDIO_MODELS.map((m) => {
+                  const on = m.id === modelId;
+                  return (
+                    <li key={m.id}>
+                      <button
+                        type="button"
+                        aria-pressed={on}
+                        disabled={phase === "loading"}
+                        onClick={() => (on && ready ? undefined : void loadModel(m))}
+                        className={`flex w-full items-center gap-3 rounded-xl border bg-slate-50 p-2.5 text-left transition disabled:cursor-wait ${
+                          on ? "border-slate-900" : "border-transparent hover:border-slate-300"
+                        }`}
+                      >
+                        {m.thumb ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={m.thumb} alt="" className="h-12 w-12 shrink-0 rounded-lg bg-white object-cover" />
+                        ) : (
+                          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-slate-950 text-white">
+                            <CubeIcon className="h-5 w-5" />
+                          </span>
+                        )}
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold text-slate-950">{m.name}</span>
+                          <span className="line-clamp-2 text-xs leading-4 text-slate-500">{m.description}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
-                  <Slider label="Phóng to / thu nhỏ" value={adjust.zoom} min={0.5} max={3} step={0.01} display={`${adjust.zoom.toFixed(2)}×`} disabled={!labelOn} onChange={(zoom) => changeAdjust({ zoom })} />
-                  <Slider label="Dịch ngang" value={adjust.shiftX} min={-0.5} max={0.5} step={0.005} display={`${Math.round(adjust.shiftX * 100)}%`} disabled={!labelOn} onChange={(shiftX) => changeAdjust({ shiftX })} />
-                  <Slider label="Dịch dọc" value={adjust.shiftY} min={-0.5} max={0.5} step={0.005} display={`${Math.round(adjust.shiftY * 100)}%`} disabled={!labelOn} onChange={(shiftY) => changeAdjust({ shiftY })} />
-                  <Slider label="Xoay" value={adjust.rotate} min={-180} max={180} step={1} display={`${adjust.rotate}°`} disabled={!labelOn} onChange={(rotate) => changeAdjust({ rotate })} />
-
-                  <div className="flex items-center justify-between gap-3">
-                    <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
-                      <input type="checkbox" checked={adjust.flip} disabled={!labelOn} onChange={(e) => changeAdjust({ flip: e.target.checked })} className="h-4 w-4 accent-black" />
-                      Lật ngang
-                    </label>
-                    <button type="button" disabled={!labelOn} onClick={restoreLabel} className={`${btn} h-8 rounded-lg px-3 text-xs`}>
-                      Khôi phục nhãn gốc
-                    </button>
-                  </div>
-                </Section>
-              )}
-
-              <Section title="Nền và khung hình" defaultOpen={false}>
-                <div>
-                  <PanelLabel>Màu nền</PanelLabel>
+          {ready && cur === "color" && (
+            <div className="space-y-3">
+              <h2 className="text-base font-semibold text-slate-950">Màu sắc</h2>
+              {hasWater && (
+                <Block title="Màu nước">
                   <div className="flex flex-wrap items-center gap-2">
-                    {BG_COLORS.map((c) => (
-                      <Swatch key={c} color={c} label={`Nền ${c}`} active={!bgTransparent && bgHex.toLowerCase() === c} onClick={() => changeBg(c)} />
+                    {WATER_COLORS.map((c) => (
+                      <Swatch key={c.hex} color={c.hex} label={c.name} active={waterTouched && waterHex.toLowerCase() === c.hex} onClick={() => changeWater(c.hex, waterDensity)} />
                     ))}
-                    <ColorPick value={bgHex} label="Chọn màu nền tự do" onChange={changeBg} />
+                    <ColorPick value={waterHex} label="Chọn màu tự do" onChange={(hex) => changeWater(hex, waterDensity)} />
                   </div>
+                  <Slider
+                    label="Độ đậm của nước"
+                    value={waterDensity}
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    display={waterDensity === 0.5 ? "Gốc" : `${Math.round(waterDensity * 100)}%`}
+                    onChange={(d) => changeWater(waterHex, d)}
+                  />
+                </Block>
+              )}
+              {hasCap && (
+                <Block title="Màu nắp chai">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {CAP_COLORS.map((c) => (
+                      <Swatch key={c.hex} color={c.hex} label={c.name} active={capTouched && capHex.toLowerCase() === c.hex} onClick={() => changeCap(c.hex)} />
+                    ))}
+                    <ColorPick value={capHex} label="Chọn màu nắp tự do" onChange={changeCap} />
+                  </div>
+                </Block>
+              )}
+            </div>
+          )}
+
+          {ready && cur === "label" && (
+            <div className="space-y-3">
+              <h2 className="text-base font-semibold text-slate-950">Tải lên hình ảnh nhãn</h2>
+              <input
+                ref={imageInput}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="sr-only"
+                tabIndex={-1}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) void loadImage(f);
+                }}
+              />
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setImageDrag(true);
+                }}
+                onDragLeave={() => setImageDrag(false)}
+                onDrop={onImageDrop}
+                className={`flex flex-col items-center rounded-xl border border-dashed px-4 py-6 text-center transition ${imageDrag ? "border-slate-900 bg-slate-100" : "border-slate-300 bg-slate-50"}`}
+              >
+                <ImageIcon className="h-8 w-8 text-slate-400" />
+                <button type="button" disabled={imageBusy} onClick={() => imageInput.current?.click()} className={`${btnPrimary} mt-3 h-9 text-xs`}>
+                  {imageBusy ? "Đang xử lý…" : labelOn ? "Chọn ảnh khác" : "Tải lên"}
+                </button>
+                <p className="mt-2 text-xs text-slate-500">hoặc kéo thả ảnh PNG / JPG vào đây</p>
+              </div>
+
+              <Block title="Vị trí ảnh trên nhãn">
+                <Slider label="Phóng to / thu nhỏ" value={adjust.zoom} min={0.5} max={3} step={0.01} display={`${adjust.zoom.toFixed(2)}×`} disabled={!labelOn} onChange={(zoom) => changeAdjust({ zoom })} />
+                <Slider label="Dịch ngang" value={adjust.shiftX} min={-0.5} max={0.5} step={0.005} display={`${Math.round(adjust.shiftX * 100)}%`} disabled={!labelOn} onChange={(shiftX) => changeAdjust({ shiftX })} />
+                <Slider label="Dịch dọc" value={adjust.shiftY} min={-0.5} max={0.5} step={0.005} display={`${Math.round(adjust.shiftY * 100)}%`} disabled={!labelOn} onChange={(shiftY) => changeAdjust({ shiftY })} />
+                <Slider label="Xoay" value={adjust.rotate} min={-180} max={180} step={1} display={`${adjust.rotate}°`} disabled={!labelOn} onChange={(rotate) => changeAdjust({ rotate })} />
+                <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                  <input type="checkbox" checked={adjust.flip} disabled={!labelOn} onChange={(e) => changeAdjust({ flip: e.target.checked })} className="h-4 w-4 accent-black" />
+                  Lật ngang
+                </label>
+              </Block>
+              <button type="button" disabled={!labelOn} onClick={restoreLabel} className={`${btn} h-9 w-full text-xs`}>
+                Khôi phục nhãn gốc
+              </button>
+            </div>
+          )}
+
+          {ready && cur === "bg" && (
+            <div className="space-y-3">
+              <h2 className="text-base font-semibold text-slate-950">Nền và khung hình</h2>
+              <Block title="Màu nền">
+                <div className="flex flex-wrap items-center gap-2">
+                  {BG_COLORS.map((c) => (
+                    <Swatch key={c} color={c} label={`Nền ${c}`} active={!bgTransparent && bgHex.toLowerCase() === c} onClick={() => changeBg(c)} />
+                  ))}
+                  <ColorPick value={bgHex} label="Chọn màu nền tự do" onChange={changeBg} />
                 </div>
                 <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
                   <input type="checkbox" checked={bgTransparent} onChange={(e) => changeTransparent(e.target.checked)} className="h-4 w-4 accent-black" />
                   Nền trong suốt
                 </label>
-                <Slider
-                  label="Cỡ khung vuông"
-                  value={frameScale}
-                  min={0.4}
-                  max={1}
-                  step={0.01}
-                  display={`${Math.round(frameScale * 100)}%`}
-                  onChange={setFrameScale}
-                />
-              </Section>
+              </Block>
+              <Block title="Khung vuông">
+                <Slider label="Cỡ khung" value={frameScale} min={0.4} max={1} step={0.01} display={`${Math.round(frameScale * 100)}%`} onChange={setFrameScale} />
+              </Block>
+            </div>
+          )}
 
-              <Section title="Ánh sáng" defaultOpen={false}>
+          {ready && cur === "light" && (
+            <div className="space-y-3">
+              <h2 className="text-base font-semibold text-slate-950">Ánh sáng</h2>
+              <Block title="Độ sáng và hướng sáng">
                 <Slider label="Độ sáng" value={exposure} min={0.6} max={1.6} step={0.01} display={`${Math.round(exposure * 100)}%`} onChange={changeExposure} />
                 <Slider label="Cường độ ánh sáng môi trường" value={light.gain} min={0.2} max={2.5} step={0.01} display={`${Math.round(light.gain * 100)}%`} onChange={(gain) => changeLight({ gain })} />
                 <Slider label="Xoay hướng ánh sáng" value={light.rotate} min={-180} max={180} step={1} display={`${light.rotate}°`} onChange={(rotate) => changeLight({ rotate })} />
-                <div>
-                  <PanelLabel>Kiểu màu và tương phản</PanelLabel>
-                  <Segmented
-                    label="Kiểu tone mapping"
-                    value={light.tone}
-                    options={(["Neutral", "ACES", "AgX"] as const).map((t) => ({ value: t, label: TONE_LABEL[t] }))}
-                    onChange={(tone) => changeLight({ tone })}
-                  />
-                </div>
-                <div className="border-t border-slate-100 pt-3">
-                  <PanelLabel>Ánh sáng HDRI (phản chiếu như ảnh chụp thật)</PanelLabel>
-                  <input
-                    ref={hdriInput}
-                    type="file"
-                    accept=".hdr,.exr"
-                    className="sr-only"
-                    tabIndex={-1}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = "";
-                      if (f) pickHdri(f);
-                    }}
-                  />
-                  <button type="button" onClick={() => hdriInput.current?.click()} className={`${btn} h-9 w-full text-xs`}>
-                    {hdriName ? "Đổi file HDRI" : "Chọn file HDRI (.hdr / .exr)"}
-                  </button>
-                  {hdriName && (
-                    <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">
-                      <span className="truncate">{hdriName}</span>
-                      <button type="button" onClick={() => pickHdri(null)} className="shrink-0 font-medium text-slate-900 underline">
-                        Bỏ
-                      </button>
-                    </div>
-                  )}
-                  <p className="mt-2 text-[11px] leading-4 text-slate-400">Nên dùng file 2K đến 4K. Chọn xong, chai nạp lại một lần và giữ các chỉnh bạn đã làm.</p>
-                </div>
-                <label className="flex items-center gap-2 text-xs font-medium text-slate-600" title="Giảm độ nét khi xem để mượt hơn trên máy yếu. Ảnh tải về vẫn giữ chất lượng cao.">
-                  <input type="checkbox" checked={lite} onChange={(e) => changeLite(e.target.checked)} className="h-4 w-4 accent-black" />
-                  Chế độ nhẹ (máy yếu)
-                </label>
-              </Section>
-
-              {tunes.length > 0 && (
-                <Section title="Chỉnh sâu vật liệu" defaultOpen={false}>
-                  <p className="-mt-1 text-xs leading-5 text-slate-500">Chỉnh riêng từng vật liệu: nước, nhựa, thủy tinh.</p>
-                  {tunes.map((t) => (
-                    <TunePanel
-                      key={t.id}
-                      info={t}
-                      onParam={changeTuneParam}
-                      onKind={changeTuneKind}
-                      onPreset={changeTunePreset}
-                      onReset={resetTuneOne}
-                    />
-                  ))}
-                </Section>
-              )}
-            </>
+              </Block>
+              <Block title="Kiểu màu và tương phản">
+                <Segmented
+                  label="Kiểu tone mapping"
+                  value={light.tone}
+                  options={(["Neutral", "ACES", "AgX"] as const).map((t) => ({ value: t, label: TONE_LABEL[t] }))}
+                  onChange={(tone) => changeLight({ tone })}
+                />
+              </Block>
+              <Block title="Ánh sáng HDRI">
+                <input
+                  ref={hdriInput}
+                  type="file"
+                  accept=".hdr,.exr"
+                  className="sr-only"
+                  tabIndex={-1}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) pickHdri(f);
+                  }}
+                />
+                <button type="button" onClick={() => hdriInput.current?.click()} className={`${btn} h-9 w-full text-xs`}>
+                  {hdriName ? "Đổi file HDRI" : "Chọn file HDRI (.hdr / .exr)"}
+                </button>
+                {hdriName && (
+                  <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                    <span className="truncate">{hdriName}</span>
+                    <button type="button" onClick={() => pickHdri(null)} className="shrink-0 font-medium text-slate-900 underline">
+                      Bỏ
+                    </button>
+                  </div>
+                )}
+                <p className="text-[11px] leading-4 text-slate-400">Nên dùng file 2K đến 4K. Chọn xong, chai nạp lại một lần và giữ các chỉnh bạn đã làm.</p>
+              </Block>
+              <label className="flex items-center gap-2 px-1 text-xs font-medium text-slate-600" title="Giảm độ nét khi xem để mượt hơn trên máy yếu. Ảnh tải về vẫn giữ chất lượng cao.">
+                <input type="checkbox" checked={lite} onChange={(e) => changeLite(e.target.checked)} className="h-4 w-4 accent-black" />
+                Chế độ nhẹ (máy yếu)
+              </label>
+            </div>
           )}
-        </div>
 
-        {/* Chân bảng: luôn thấy nút tải ảnh */}
-        {ready && (
-          <div className="space-y-3 border-t border-slate-200 bg-white p-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <PanelLabel>Kích thước (px)</PanelLabel>
+          {ready && cur === "material" && (
+            <div className="space-y-3">
+              <h2 className="text-base font-semibold text-slate-950">Vật liệu</h2>
+              <p className="text-xs leading-5 text-slate-500">Chỉnh riêng từng vật liệu: nước, nhựa, thủy tinh.</p>
+              {tunes.map((t) => (
+                <TunePanel key={t.id} info={t} onParam={changeTuneParam} onKind={changeTuneKind} onPreset={changeTunePreset} onReset={resetTuneOne} />
+              ))}
+            </div>
+          )}
+
+          {ready && cur === "export" && (
+            <div className="space-y-3">
+              <h2 className="text-base font-semibold text-slate-950">Xuất ảnh</h2>
+              <Block title="Kích thước cạnh ảnh vuông (px)">
                 <Segmented
                   label="Kích thước ảnh"
                   value={exportSize}
@@ -1315,42 +1319,40 @@ export function Studio3DUtility() {
                   }))}
                   onChange={setExportSize}
                 />
-              </div>
-              <div>
-                <PanelLabel>Độ mịn ảnh</PanelLabel>
+              </Block>
+              <Block title="Độ mịn ảnh">
                 <Segmented
                   label="Độ mịn ảnh"
                   value={exportSamples}
                   options={EXPORT_SAMPLES.map((q) => ({ value: q.n as number, label: q.label }))}
                   onChange={setExportSamples}
                 />
+                <p className="text-[11px] leading-4 text-slate-400">Càng cao, cạnh chai càng mịn nhưng xuất càng lâu. Cỡ 4096 tối đa 8 lần.</p>
+              </Block>
+              <Block>
+                <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                  <input type="checkbox" checked={exportTransparent || bgTransparent} disabled={bgTransparent} onChange={(e) => setExportTransparent(e.target.checked)} className="h-4 w-4 accent-black" />
+                  Xuất nền trong suốt
+                </label>
+                {(exportTransparent || bgTransparent) && (
+                  <p className="text-[11px] leading-4 text-slate-400">Chỉ ẩn phần nền bên ngoài chai. Bên trong chai vẫn hiện nền trắng như bình thường.</p>
+                )}
+              </Block>
+              <div className="flex gap-2">
+                <button type="button" disabled={exporting !== null} onClick={() => void doExport("save")} className={`${btnPrimary} flex-1`}>
+                  <DownloadIcon className="h-4 w-4" />
+                  {exporting === "save" ? "Đang tạo ảnh…" : "Tải ảnh PNG"}
+                </button>
+                {canCopy && (
+                  <button type="button" disabled={exporting !== null} onClick={() => void doExport("copy")} title="Sao chép ảnh" aria-label="Sao chép ảnh" className={`${btn} w-10 shrink-0 px-0`}>
+                    <CopyImageIcon className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             </div>
-            <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
-              <input type="checkbox" checked={exportTransparent || bgTransparent} disabled={bgTransparent} onChange={(e) => setExportTransparent(e.target.checked)} className="h-4 w-4 accent-black" />
-              Xuất nền trong suốt
-            </label>
-            <div className="flex gap-2">
-              <button type="button" disabled={exporting !== null} onClick={() => void doExport("save")} className={`${btnPrimary} flex-1`}>
-                <DownloadIcon className="h-4 w-4" />
-                {exporting === "save" ? "Đang tạo ảnh…" : "Tải ảnh PNG"}
-              </button>
-              {canCopy && (
-                <button
-                  type="button"
-                  disabled={exporting !== null}
-                  onClick={() => void doExport("copy")}
-                  title="Sao chép ảnh"
-                  aria-label="Sao chép ảnh"
-                  className={`${btn} w-10 shrink-0 px-0`}
-                >
-                  <CopyImageIcon className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-      </aside>
+          )}
+        </aside>
+      </div>
 
       <style>{`@keyframes studio-slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}`}</style>
     </div>

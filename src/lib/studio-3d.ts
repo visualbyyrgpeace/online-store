@@ -5,7 +5,7 @@
  */
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-export const VIEWER_SRC = `${BASE}/3d-studio/viewer.js`;
+export const VIEWER_SRC = `${BASE}/3d-studio/viewer.js?v=2`;
 
 export const MAX_TEXTURE_PX = 2048;
 
