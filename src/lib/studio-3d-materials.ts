@@ -9,6 +9,7 @@
  * Phần "độ sâu theo đường đi thật" của nước dùng hai hàm setLiquid / setLiquidBounds mà
  * public/3d-studio/viewer.js xuất ra qua window.MaterialViewer (bản viewer.js mới).
  */
+import type { LiveMat, LivePhysical, Rgb } from "@/lib/studio-3d-glb";
 import type { Col, Mat, PartStore, Viewer } from "@/lib/studio-3d";
 
 export type TuneKind = "plastic" | "glass" | "water";
@@ -610,8 +611,11 @@ type PlainMat = Mat & {
   clearcoat?: number;
   clearcoatRoughness?: number;
   sheen?: number;
+  sheenColor?: Col;
+  sheenRoughness?: number;
   specularIntensity?: number;
   ior?: number;
+  thickness?: number;
   transmission?: number;
   dispersion?: number;
 };
@@ -700,6 +704,59 @@ export function applyPlainValues(mat: Mat, values: PlainValues) {
     const v = values[k];
     if (v !== undefined) setPlain(mat, k, v);
   }
+}
+
+/* ---------- xuất vật liệu ra GLB / config.json (admin) ---------- */
+
+const rgbOf = (c: Col | undefined): Rgb => (c ? [c.r, c.g, c.b] : [1, 1, 1]);
+
+/**
+ * Chụp lại thông số của vật liệu đang hiển thị để ghi vào GLB.
+ * Chỉ vật liệu có rvIndex (do tính năng nhập GLB đánh số) mới xuất được; còn lại trả về null.
+ */
+export function liveOf(mat: Mat): LiveMat | null {
+  const idx = mat.userData?.rvIndex;
+  if (typeof idx !== "number") return null;
+  const m = mat as PlainMat;
+  const physical: LivePhysical | null = isPhysical(m)
+    ? {
+        transmission: numOr(m.transmission, 0),
+        thickness: numOr(m.thickness, 0),
+        attenuationDistance: typeof m.attenuationDistance === "number" ? m.attenuationDistance : Infinity,
+        attenuationColor: rgbOf(m.attenuationColor),
+        ior: numOr(m.ior, 1.5),
+        clearcoat: numOr(m.clearcoat, 0),
+        clearcoatRoughness: numOr(m.clearcoatRoughness, 0),
+        sheen: numOr(m.sheen, 0),
+        sheenColor: rgbOf(m.sheenColor),
+        sheenRoughness: numOr(m.sheenRoughness, 0.5),
+        specularIntensity: numOr(m.specularIntensity, 1),
+        dispersion: numOr(m.dispersion, 0),
+      }
+    : null;
+  const extras: Record<string, number | string> = {};
+  for (const k of ["rvKind", "rvChord", "rvBlur", "rvRef"]) {
+    const v = mat.userData[k];
+    if (typeof v === "number" || typeof v === "string") extras[k] = v;
+  }
+  return {
+    index: idx,
+    color: rgbOf(m.color),
+    opacity: numOr(m.opacity, 1),
+    roughness: numOr(m.roughness, 0.5),
+    metalness: numOr(m.metalness, 0),
+    emissive: m.emissive ? rgbOf(m.emissive) : [0, 0, 0],
+    emissiveIntensity: numOr(m.emissiveIntensity, 1),
+    doubleSided: m.side === DOUBLE,
+    transparent: m.transparent === true,
+    physical,
+    extras,
+  };
+}
+
+/** Phần "materials" của config.json: thông số của từng vật liệu nước / nhựa / thủy tinh (khớp theo tên + loại). */
+export function configMaterials(entries: TuneEntry[]): { name: string; kind: TuneKind; params: TuneParams }[] {
+  return entries.map((e) => ({ name: e.mat.name, kind: e.kind, params: { ...e.params } }));
 }
 
 const plainBase = new WeakMap<Mat, PlainValues>();

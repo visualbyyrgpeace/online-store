@@ -51,6 +51,7 @@ import {
   applyLibraryTune,
   applyLight,
   applyPlainValues,
+  configMaterials,
   applyTune,
   applyTunePreset,
   buildTunes,
@@ -58,6 +59,7 @@ import {
   cleanCapFinish,
   densityFromFactor,
   extraOverFields,
+  liveOf,
   readCapFinish,
   readPlain,
   resetPlain,
@@ -79,6 +81,7 @@ import {
   type TuneKind,
 } from "@/lib/studio-3d-materials";
 import { STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
+import { GlbError, bakeMaterials, makeZip, packGlb, parseGlb, prepareImport, type GltfJson, type LiveMat, type MatKind, type ZipFile } from "@/lib/studio-3d-glb";
 import { PresetLibrary } from "@/components/studio-3d-presets";
 import { AxisGizmo, type AxisDir } from "@/components/studio-3d-gizmo";
 import { useAuth } from "@/hooks/use-auth";
@@ -622,6 +625,55 @@ function Segmented<T extends string | number>({
   );
 }
 
+/* ===== NHẬP GLB MỚI (chỉ admin) ===== */
+
+type AdminSession = {
+  fileName: string;
+  slug: string;
+  name: string;
+  json: GltfJson;
+  bin: Uint8Array | null;
+  cfg: Record<string, unknown>;
+  labelMesh: string;
+  capMesh: string;
+  sizeMb: number;
+};
+
+const slugify = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40) || "chai-moi";
+
+const foldText = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase();
+
+/** Tên nút trong GLB sau khi Three.js làm sạch (khoảng trắng thành "_", bỏ ký tự đặc biệt). */
+const sanitizeNodeName = (n: string) => n.replace(/\s/g, "_").replace(/[\[\]./:]/g, "");
+
+function outlineNames(nodes: OutlineNode[]): string[] {
+  const out: string[] = [];
+  const walk = (ns: OutlineNode[]) => {
+    for (const n of ns) {
+      if (n.kind === "material") continue;
+      out.push(n.name);
+      walk(n.children);
+    }
+  };
+  walk(nodes);
+  return [...new Set(out)];
+}
+
+const B_INPUT = "h-6 w-full min-w-0 rounded-[5px] border border-slate-300 bg-white px-2 text-[11.5px] text-slate-900 outline-none focus:border-slate-900 disabled:cursor-not-allowed disabled:opacity-40";
+
 /* ===== GIAO DIỆN KIỂU BLENDER (bảng Properties bên phải) ===== */
 
 const B_ROW = "grid grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-x-2";
@@ -962,6 +1014,7 @@ function MaterialInspector({
   onPlainParam,
   onPlainReset,
   onAlign,
+  adminKind,
 }: {
   hasSelection: boolean;
   matIds: number[];
@@ -978,12 +1031,29 @@ function MaterialInspector({
   onPlainParam: (id: number, k: string, v: number | string | boolean) => void;
   onPlainReset: (id: number) => void;
   onAlign?: () => void;
+  /** Chỉ admin, khi đang chỉnh một GLB nhập vào: chọn loại vật liệu sẽ ghi vào tệp xuất. */
+  adminKind?: { value: MatKind; onChange: (k: MatKind) => void };
 }) {
   if (!hasSelection || activeId === null) {
     return <p className="rounded-lg border border-dashed border-slate-300 px-3 py-5 text-center text-[12px] leading-5 text-slate-500">Chọn một thành phần trong Layer ở trên để chỉnh vật liệu.</p>;
   }
   return (
     <>
+      {adminKind && (
+        <div className="mb-2">
+          <BSeg
+            label="Loại (xuất)"
+            value={adminKind.value}
+            options={[
+              { value: "none" as MatKind, label: "Cơ bản", title: "Vật liệu thường (nắp, nhãn...)" },
+              { value: "plastic" as MatKind, label: "Nhựa" },
+              { value: "glass" as MatKind, label: "Kính" },
+              { value: "water" as MatKind, label: "Nước" },
+            ]}
+            onChange={adminKind.onChange}
+          />
+        </div>
+      )}
       {matIds.length > 1 && (
         <div className="mb-2">
           <BSeg label="Vật liệu" value={activeId} options={matIds.map((id) => ({ value: id, label: matNames[id] ?? `#${id + 1}`, title: matNames[id] }))} onChange={onPick} />
@@ -1187,6 +1257,12 @@ export function Studio3DUtility() {
   const labelMeshesRef = useRef<ReturnType<typeof labelMeshes> | null>(null);
   const hoverRef = useRef(false);
   const openDialogRef = useRef<() => void>(() => {});
+  const adminRef = useRef<AdminSession | null>(null); // phiên nhập GLB (admin)
+  const adminModelRef = useRef<StudioModel | null>(null);
+  const adminUrlsRef = useRef<string[]>([]);
+  const adminFreshRef = useRef<Set<number>>(new Set()); // vật liệu vừa đổi loại: đặt thông số mặc định sau khi nạp
+  const adminSeqRef = useRef(0);
+  const adminFileInput = useRef<HTMLInputElement>(null);
   const activeMatRef = useRef<number | null>(null); // vật liệu đang chỉnh ở bảng Vật liệu (đọc được trong hàm async)
   const plainKeepRef = useRef<Map<number, PlainValues>>(new Map()); // chỉnh tay vật liệu thường, giữ khi nạp lại cùng mẫu
 
@@ -1262,6 +1338,11 @@ export function Studio3DUtility() {
   const [matNames, setMatNames] = useState<string[]>([]);
   const [labelMatIds, setLabelMatIds] = useState<number[]>([]);
   const [plainInfo, setPlainInfo] = useState<PlainInfo | null>(null);
+
+  // nhập GLB mới (chỉ admin)
+  const [adminModel, setAdminModel] = useState<StudioModel | null>(null);
+  const [adminInfo, setAdminInfo] = useState<AdminSession | null>(null);
+  const [adminBusy, setAdminBusy] = useState(false);
   const [frameScale, setFrameScale] = useState(0.8); // cạnh khung vuông / cạnh ngắn của khung nhìn
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
 
@@ -1361,7 +1442,7 @@ export function Studio3DUtility() {
   /* ----- nạp một loại chai trong danh mục ----- */
 
   const loadModel = useCallback(
-    async (model: StudioModel) => {
+    async (model: StudioModel, opts?: { keepSelection?: boolean }) => {
       const token = ++tokenRef.current;
       setModelId(model.id);
       setError(null);
@@ -1464,6 +1545,15 @@ export function Studio3DUtility() {
           e.over = k.over;
           applyTune(e);
         }
+        // admin vừa đổi loại vật liệu: đặt thông số mặc định của loại mới (công thức Material Studio)
+        const fresh = adminFreshRef.current;
+        if (fresh.size) {
+          adminFreshRef.current = new Set();
+          for (const e of tunesRef.current) {
+            const ix = e.mat.userData.rvIndex;
+            if (typeof ix === "number" && fresh.has(ix)) applyTune(e);
+          }
+        }
         setTunes(tunesRef.current.map(tuneInfo));
         // thông số gốc của vật liệu thường (nắp, nhãn...) để nút "Đặt lại" khôi phục đúng
         for (const m of store.mats) if (!tunesRef.current.some((t) => t.mat === m)) snapshotPlain(m);
@@ -1508,6 +1598,8 @@ export function Studio3DUtility() {
           }
         } else {
           plainKeepRef.current = new Map();
+        }
+        if (!same && !opts?.keepSelection) {
           activeMatRef.current = null;
           setSelKey(null);
           setSelMatIds([]);
@@ -2159,7 +2251,7 @@ export function Studio3DUtility() {
   /* ----- HDRI từ máy ----- */
 
   const pickHdri = (file: File | null) => {
-    const model = STUDIO_MODELS.find((m) => m.id === modelId);
+    const model = adminModelRef.current?.id === modelId ? adminModelRef.current : STUDIO_MODELS.find((m) => m.id === modelId);
     if (!model) return;
     const prev = customHdriRef.current;
     if (file) {
@@ -2285,10 +2377,228 @@ export function Studio3DUtility() {
     }
   };
 
+  /* ---------- nhập GLB mới và xuất gói chai (chỉ admin) ---------- */
+
+  const syncAdminInfo = () => {
+    const a = adminRef.current;
+    setAdminInfo(a ? { ...a } : null);
+  };
+
+  /** Dựng config.json từ trạng thái hiện tại: góc nhìn đang thấy + thông số các vật liệu nước / nhựa / thủy tinh. */
+  const buildAdminConfig = (a: AdminSession, v: Viewer, skipIx: number[] = []): Record<string, unknown> => {
+    const pose = readPose(v);
+    const prevCam = (a.cfg.camera ?? {}) as Record<string, unknown>;
+    const entries = tunesRef.current.filter((e) => !skipIx.includes(e.mat.userData.rvIndex as number));
+    return {
+      ...a.cfg,
+      app: "material-studio",
+      version: 2,
+      scene: a.cfg.scene ?? { env: "hdri", envGain: 1, exposure: 1, tone: "Neutral", bgMode: "color", bg: "#ffffff", backdrop: "none", autoRotate: false, wire: false, hdriBg: false },
+      camera: { position: pose.pos, target: pose.target, fov: typeof prevCam.fov === "number" ? prevCam.fov : 30 },
+      materials: configMaterials(entries),
+    };
+  };
+
+  const liveMats = (): LiveMat[] => (storeRef.current?.mats ?? []).map(liveOf).filter((x): x is LiveMat => x !== null);
+
+  /** Nạp (hoặc nạp lại) tệp đang chỉnh từ bản đã lưu trong phiên, qua đường dẫn blob. */
+  const loadAdmin = async (a: AdminSession, opts: { fresh?: number[]; keepSelection?: boolean } = {}) => {
+    const glb = new Blob([packGlb({ json: a.json, bin: a.bin }) as unknown as BlobPart], { type: "model/gltf-binary" });
+    const cfg = new Blob([JSON.stringify(a.cfg)], { type: "application/json" });
+    const urls = [URL.createObjectURL(glb), URL.createObjectURL(cfg)];
+    const prevUrls = adminUrlsRef.current;
+    adminUrlsRef.current = urls;
+    const model: StudioModel = {
+      id: `admin-${++adminSeqRef.current}`,
+      name: a.name,
+      description: "Chai đang nhập (chưa có trong danh mục).",
+      glb: urls[0] as string,
+      config: urls[1] as string,
+      labelMesh: a.labelMesh,
+      capMesh: a.capMesh,
+    };
+    adminModelRef.current = model;
+    setAdminModel(model);
+    adminFreshRef.current = new Set(opts.fresh ?? []);
+    await loadModel(model, { keepSelection: opts.keepSelection });
+    for (const u of prevUrls) URL.revokeObjectURL(u);
+  };
+
+  /** Ghi các chỉnh đang thấy trên màn hình vào bản của phiên (không nạp lại). */
+  const snapshotAdmin = () => {
+    const a = adminRef.current;
+    const v = viewerRef.current;
+    if (!a || !v || adminModelRef.current?.id !== modelId) return;
+    a.json = bakeMaterials(a.json, liveMats(), { keepIndex: true });
+    a.cfg = buildAdminConfig(a, v);
+  };
+
+  /** Ghi các chỉnh hiện tại vào tệp rồi nạp lại (cần khi đổi loại vật liệu hoặc đổi mesh nhãn / nắp). */
+  const commitAdmin = async (patch: Partial<Pick<AdminSession, "labelMesh" | "capMesh">> = {}, kinds: Record<number, MatKind> = {}, fresh: number[] = []) => {
+    const a = adminRef.current;
+    const v = viewerRef.current;
+    if (!a || !v || adminModelRef.current?.id !== modelId) return;
+    a.json = bakeMaterials(a.json, liveMats(), { keepIndex: true, kinds });
+    a.cfg = buildAdminConfig(a, v, Object.keys(kinds).map(Number));
+    Object.assign(a, patch);
+    setAdminBusy(true);
+    try {
+      await loadAdmin(a, { fresh, keepSelection: true });
+    } finally {
+      setAdminBusy(false);
+      syncAdminInfo();
+    }
+  };
+
+  const changeMatKind = (id: number, kind: MatKind) => {
+    const ix = storeRef.current?.mats[id]?.userData.rvIndex;
+    if (typeof ix !== "number") return;
+    void commitAdmin({}, { [ix]: kind }, kind === "none" ? [] : [ix]);
+  };
+
+  const importAdmin = async (files: File[]) => {
+    const glbFile = files.find((f) => f.name.toLowerCase().endsWith(".glb"));
+    if (!glbFile) {
+      say("Hãy chọn một tệp .glb.");
+      return;
+    }
+    if (glbFile.size > 80 * 1024 * 1024) {
+      say("Tệp GLB quá nặng (trên 80 MB). Hãy giảm kích thước ảnh nhúng hoặc số mặt rồi thử lại.");
+      return;
+    }
+    setAdminBusy(true);
+    try {
+      const parts = parseGlb(await glbFile.arrayBuffer());
+      const json = prepareImport(parts.json);
+      let cfg: Record<string, unknown> = {};
+      const cfgFile = files.find((f) => f.name.toLowerCase().endsWith(".json"));
+      if (cfgFile) {
+        try {
+          const o: unknown = JSON.parse(await cfgFile.text());
+          if (o && typeof o === "object" && !Array.isArray(o)) cfg = o as Record<string, unknown>;
+        } catch {
+          say("Không đọc được tệp .json đi kèm nên dùng cấu hình mặc định.");
+        }
+      }
+      // đoán mesh nhãn / nắp theo tên nút trong tệp
+      const nodeNames = ((json.nodes as { name?: string }[] | undefined) ?? []).map((n) => (typeof n.name === "string" ? sanitizeNodeName(n.name) : "")).filter(Boolean);
+      const guess = (keys: string[]) => nodeNames.find((n) => keys.some((k) => foldText(n).includes(k))) ?? "";
+      const base = glbFile.name.replace(/\.glb$/i, "");
+      const a: AdminSession = {
+        fileName: glbFile.name,
+        slug: slugify(base),
+        name: base.replace(/[-_]+/g, " ").trim() || "Chai mới",
+        json,
+        bin: parts.bin,
+        cfg,
+        labelMesh: guess(["nhan", "label"]),
+        capMesh: guess(["nap", "cap", "lid"]),
+        sizeMb: glbFile.size / (1024 * 1024),
+      };
+      adminRef.current = a;
+      await loadAdmin(a);
+      syncAdminInfo();
+      setTab("model");
+      say("Đã mở GLB. Chọn từng phần trong Layer, đặt loại vật liệu rồi chỉnh.");
+    } catch (e) {
+      console.error(e);
+      say(e instanceof GlbError ? e.message : "Không mở được tệp GLB này.");
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const captureThumb = async (): Promise<Uint8Array | null> => {
+    const v = viewerRef.current;
+    const host = hostRef.current;
+    const col = bgColorRef.current;
+    if (!v || !host || !col) return null;
+    const gridWas = v.grid?.visible ?? false;
+    if (v.grid) v.grid.visible = false;
+    if (storeRef.current) setLabelHighlight(storeRef.current, labelIdsRef.current, false);
+    try {
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      const side = Math.round(Math.min(host.clientWidth, host.clientHeight) * frameScale);
+      const blob = await renderToBlob(v, host, 256, true, col, false, 1, side);
+      return new Uint8Array(await blob.arrayBuffer());
+    } catch {
+      return null; // ảnh nhỏ là tùy chọn
+    } finally {
+      if (v.grid) v.grid.visible = gridWas;
+    }
+  };
+
+  const exportAdmin = async () => {
+    const a = adminRef.current;
+    const v = viewerRef.current;
+    if (!a || !v || adminModelRef.current?.id !== modelId) return;
+    setAdminBusy(true);
+    try {
+      const json = bakeMaterials(a.json, liveMats(), { keepIndex: false });
+      const glb = packGlb({ json, bin: a.bin });
+      const cfg = buildAdminConfig(a, v);
+      const enc = new TextEncoder();
+      const dir = `public/3d-studio/models/${a.slug}`;
+      const files: ZipFile[] = [
+        { name: `${dir}/model.glb`, data: glb },
+        { name: `${dir}/config.json`, data: enc.encode(JSON.stringify(cfg, null, 2)) },
+      ];
+      const thumb = await captureThumb();
+      if (thumb) files.push({ name: `${dir}/thumb.png`, data: thumb });
+      const entry = [
+        "  {",
+        `    id: ${JSON.stringify(a.slug)},`,
+        `    name: ${JSON.stringify(a.name)},`,
+        '    description: "",',
+        `    glb: \`\${folder(${JSON.stringify(a.slug)})}/model.glb\`,`,
+        `    config: \`\${folder(${JSON.stringify(a.slug)})}/config.json\`,`,
+        ...(thumb ? [`    thumb: \`\${folder(${JSON.stringify(a.slug)})}/thumb.png\`,`] : []),
+        `    labelMesh: ${JSON.stringify(a.labelMesh)},`,
+        `    capMesh: ${JSON.stringify(a.capMesh)},`,
+        "  },",
+      ].join("\n");
+      const guide = [
+        `GÓI CHAI: ${a.name}`,
+        "",
+        "1) Giải nén gói này vào thư mục gốc của dự án. Các tệp sẽ nằm trong:",
+        `   ${dir}/  (model.glb, config.json${thumb ? ", thumb.png" : ""})`,
+        "",
+        "2) Mở src/lib/studio-3d-catalog.ts và thêm mục sau vào mảng STUDIO_MODELS:",
+        "",
+        entry,
+        "",
+        "3) Đẩy lên GitHub để Vercel triển khai lại. Chai mới sẽ hiện trong danh sách Mẫu chai.",
+        "",
+        a.labelMesh ? "" : "Lưu ý: chưa chọn mesh nhãn, nên chai này chưa dùng được tính năng thay nhãn.",
+        a.capMesh ? "" : "Lưu ý: chưa chọn mesh nắp, nên chai này chưa đổi được màu nắp.",
+      ]
+        .filter((l, i, arr) => !(l === "" && arr[i - 1] === ""))
+        .join("\n");
+      files.push({ name: "HUONG-DAN.txt", data: enc.encode(guide) });
+
+      const zip = makeZip(files);
+      const url = URL.createObjectURL(new Blob([zip as unknown as BlobPart], { type: "application/zip" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${a.slug}.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      say("Đã xuất gói chai. Mở HUONG-DAN.txt trong gói để xem cách đưa lên web.");
+    } catch (e) {
+      console.error(e);
+      say("Không xuất được gói chai. Hãy thử lại.");
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
   /* ---------- giao diện ---------- */
 
   const ready = phase === "ready";
-  const active = STUDIO_MODELS.find((m) => m.id === modelId);
+  const active = adminModel && adminModel.id === modelId ? adminModel : STUDIO_MODELS.find((m) => m.id === modelId);
+  const adminLoaded = studioAdmin && adminModel !== null && adminModel.id === modelId;
 
   const allTabs: { id: TabId; label: string; icon: ReactNode }[] = [
     { id: "model", label: "Chai", icon: <CubeIcon className="h-[18px] w-[18px]" /> },
@@ -2712,7 +3022,11 @@ export function Studio3DUtility() {
                         type="button"
                         aria-pressed={on}
                         disabled={phase === "loading"}
-                        onClick={() => (on && ready ? undefined : void loadModel(m))}
+                        onClick={() => {
+                          if (on && ready) return;
+                          if (adminLoaded) snapshotAdmin(); // giữ các chỉnh đang làm để mở lại sau
+                          void loadModel(m);
+                        }}
                         className={`flex w-full items-center gap-2 rounded-[5px] px-1.5 py-1 text-left transition disabled:cursor-wait ${on ? "bg-black text-white" : "text-slate-800 hover:bg-slate-100"}`}
                       >
                         {m.thumb ? (
@@ -2729,6 +3043,110 @@ export function Studio3DUtility() {
                   );
                 })}
               </ul>
+            </BPanel>
+          )}
+
+          {cur === "model" && studioAdmin && (
+            <BPanel title="Nhập chai mới (Admin)">
+              <input
+                ref={adminFileInput}
+                type="file"
+                accept=".glb,.json"
+                multiple
+                className="sr-only"
+                tabIndex={-1}
+                onChange={(e) => {
+                  const list = Array.from((e.target.files ?? []) as ArrayLike<File>);
+                  e.target.value = "";
+                  if (list.length) void importAdmin(list);
+                }}
+              />
+              <p className="text-[11px] leading-4 text-slate-500">Mở tệp .glb thô, đặt loại vật liệu cho từng phần ở Layer, chỉnh xong thì xuất gói để đưa lên web. Chọn kèm config.json (nếu có) để mở lại gói đã xuất.</p>
+              <button type="button" disabled={adminBusy || phase === "loading"} onClick={() => adminFileInput.current?.click()} className={B_BTN}>
+                {adminInfo ? "Nhập tệp GLB khác" : "Chọn tệp .glb"}
+              </button>
+              {adminInfo && adminModel && (
+                <>
+                  {!adminLoaded && (
+                    <button
+                      type="button"
+                      disabled={adminBusy || phase === "loading"}
+                      onClick={() => {
+                        const a = adminRef.current;
+                        if (a) void loadAdmin(a);
+                      }}
+                      className={B_BTN}
+                    >
+                      Mở lại bản đang chỉnh
+                    </button>
+                  )}
+                  <BRow label="Tệp">
+                    <span className="block truncate text-[11.5px] text-slate-700" title={adminInfo.fileName}>
+                      {adminInfo.fileName} · {adminInfo.sizeMb.toFixed(1)} MB
+                    </span>
+                  </BRow>
+                  <BRow label="Tên">
+                    <input
+                      aria-label="Tên hiển thị"
+                      className={B_INPUT}
+                      value={adminInfo.name}
+                      maxLength={60}
+                      onChange={(e) => {
+                        if (adminRef.current) adminRef.current.name = e.target.value;
+                        syncAdminInfo();
+                      }}
+                    />
+                  </BRow>
+                  <BRow label="Mã thư mục">
+                    <input
+                      aria-label="Mã thư mục"
+                      className={B_INPUT}
+                      value={adminInfo.slug}
+                      maxLength={40}
+                      onChange={(e) => {
+                        if (adminRef.current) adminRef.current.slug = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "");
+                        syncAdminInfo();
+                      }}
+                      onBlur={() => {
+                        if (adminRef.current) adminRef.current.slug = slugify(adminRef.current.slug);
+                        syncAdminInfo();
+                      }}
+                    />
+                  </BRow>
+                  {STUDIO_MODELS.some((m) => m.id === adminInfo.slug) && <p className="text-[11px] leading-4 text-slate-500">Mã này đã có trong danh mục, gói xuất ra sẽ ghi đè chai cũ.</p>}
+                  {adminLoaded && (
+                    <>
+                      {(["labelMesh", "capMesh"] as const).map((k) => {
+                        const names = outlineNames(outline);
+                        const cur2 = adminInfo[k];
+                        return (
+                          <BRow key={k} label={k === "labelMesh" ? "Mesh nhãn" : "Mesh nắp"}>
+                            <select
+                              aria-label={k === "labelMesh" ? "Mesh nhãn" : "Mesh nắp"}
+                              className={B_INPUT}
+                              value={cur2}
+                              disabled={adminBusy || phase === "loading"}
+                              onChange={(e) => void commitAdmin({ [k]: e.target.value })}
+                            >
+                              <option value="">(không có)</option>
+                              {cur2 && !names.includes(cur2) && <option value={cur2}>{cur2}</option>}
+                              {names.map((n) => (
+                                <option key={n} value={n}>
+                                  {prettyName(n) === n ? n : `${prettyName(n)} (${n})`}
+                                </option>
+                              ))}
+                            </select>
+                          </BRow>
+                        );
+                      })}
+                      {adminInfo.sizeMb > 25 && <p className="text-[11px] leading-4 text-slate-500">Tệp nặng hơn 25 MB: web sẽ tải chậm. Nên giảm kích thước ảnh nhúng hoặc số mặt.</p>}
+                      <button type="button" disabled={adminBusy || phase === "loading"} onClick={() => void exportAdmin()} className="inline-flex h-7 w-full items-center justify-center rounded-[5px] bg-black px-2 text-[12px] font-medium text-white transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-40">
+                        {adminBusy ? "Đang xử lý..." : "Xuất gói chai (.zip)"}
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
             </BPanel>
           )}
 
@@ -2821,6 +3239,7 @@ export function Studio3DUtility() {
               onPlainParam={changePlain}
               onPlainReset={resetPlainOne}
               onAlign={activeMat !== null && labelMatIds.includes(activeMat) ? openLabelDialog : undefined}
+              adminKind={adminLoaded && activeMat !== null ? { value: tunes.find((t) => t.id === activeMat)?.kind ?? "none", onChange: (k) => changeMatKind(activeMat, k) } : undefined}
             />
           )}
 

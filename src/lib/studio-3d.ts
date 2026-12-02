@@ -15,7 +15,7 @@ const SUPERSAMPLE_MAX_PX = 4096;
 /* ---------- kiểu tối thiểu của các đối tượng Three mà viewer trả về ---------- */
 
 type Vec = { x: number; y: number; z: number; set(x: number, y: number, z: number): unknown };
-export type Col = { set(v: string | number): Col; clone(): Col; getHexString(): string };
+export type Col = { r: number; g: number; b: number; set(v: string | number): Col; clone(): Col; getHexString(): string };
 export type Tex = {
   isTexture?: boolean;
   image: unknown;

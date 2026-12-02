@@ -1,7 +1,10 @@
 /**
  * DANH MỤC CHAI CỦA 3D STUDIO: nơi duy nhất cần sửa khi thêm / bớt loại chai.
  *
- * Thêm một loại chai mới:
+ * Cách nhanh: đăng nhập admin, vào 3D Studio > tab Chai > "Nhập chai mới", chỉnh vật liệu rồi bấm
+ * "Xuất gói chai (.zip)". Giải nén gói vào dự án và dán mục trong HUONG-DAN.txt vào STUDIO_MODELS.
+ *
+ * Thêm một loại chai mới (làm tay):
  *   1) Tạo thư mục public/3d-studio/models/<id>/ rồi chép vào đó model.glb và config.json
  *      (xuất từ Material Studio). Tùy chọn: thumb.png (ảnh nhỏ vuông) và env.exr.
  *   2) Thêm một mục vào STUDIO_MODELS bên dưới.
