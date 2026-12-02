@@ -125,6 +125,74 @@ export function prepareImport(json: GltfJson): GltfJson {
   return out;
 }
 
+const foldName = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase();
+
+export type MatKind = "none" | "plastic" | "glass" | "water";
+
+/**
+ * Đoán loại vật liệu theo tên (tên vật liệu, mesh, nút và các nút cha dùng nó):
+ * "nuoc / water / liquid" là nước, "chai / bottle / body / glass / pet..." là nhựa. Nhãn và nắp luôn là vật liệu cơ bản.
+ * Chỉ là gợi ý ban đầu, admin đổi lại được.
+ */
+export function guessKinds(json: GltfJson): Record<number, MatKind> {
+  const nodes = (json.nodes ?? []) as { name?: string; mesh?: number; children?: number[] }[];
+  const meshes = (json.meshes ?? []) as { name?: string; primitives?: { material?: number }[] }[];
+  const parent = new Map<number, number>();
+  nodes.forEach((n, i) => n.children?.forEach((c) => parent.set(c, i)));
+
+  const names = new Map<number, string[]>();
+  const add = (mat: number, n: unknown) => {
+    if (typeof n !== "string" || !n) return;
+    const list = names.get(mat);
+    if (list) list.push(n);
+    else names.set(mat, [n]);
+  };
+  nodes.forEach((n, i) => {
+    if (typeof n.mesh !== "number") return;
+    const mesh = meshes[n.mesh];
+    for (const p of mesh?.primitives ?? []) {
+      if (typeof p.material !== "number") continue;
+      add(p.material, mesh?.name);
+      for (let k: number | undefined = i, guard = 0; k !== undefined && guard < 32; k = parent.get(k), guard++) add(p.material, nodes[k]?.name);
+    }
+  });
+  (json.materials ?? []).forEach((m, i) => add(i, m.name));
+
+  const has = (list: string[], keys: string[]) => list.some((n) => keys.some((k) => foldName(n).includes(k)));
+  const out: Record<number, MatKind> = {};
+  (json.materials ?? []).forEach((_, i) => {
+    const list = names.get(i) ?? [];
+    if (has(list, ["nhan", "label", "nap", "cap", "lid"])) return;
+    if (has(list, ["nuoc", "water", "liquid"])) out[i] = "water";
+    else if (has(list, ["chai", "bottle", "body", "than", "glass", "kinh", "pet", "plastic", "nhua"])) out[i] = "plastic";
+  });
+  return out;
+}
+
+/** Đổi loại vật liệu ngay trên JSON (chưa có thông số đang hiển thị): gắn loại và thêm phần mở rộng để thành vật liệu Physical. */
+export function convertKinds(json: GltfJson, kinds: Record<number, MatKind>): GltfJson {
+  const out = structuredClone(json);
+  const used = new Set(out.extensionsUsed ?? []);
+  for (const [k, kind] of Object.entries(kinds)) {
+    const def = out.materials?.[Number(k)];
+    if (!def || kind === "none") continue;
+    def.extras = { ...(def.extras ?? {}), rvKind: kind };
+    const ext: Record<string, Record<string, unknown>> = { ...(def.extensions ?? {}) };
+    ext.KHR_materials_transmission ??= { transmissionFactor: 0 };
+    ext.KHR_materials_volume ??= { thicknessFactor: 0 };
+    def.extensions = ext;
+    used.add("KHR_materials_transmission");
+    used.add("KHR_materials_volume");
+  }
+  if (used.size) out.extensionsUsed = [...used];
+  return out;
+}
+
 /* ---------- ghi thông số vật liệu đang hiển thị vào JSON ---------- */
 
 export type LivePhysical = {
@@ -156,8 +224,6 @@ export type LiveMat = {
   physical: LivePhysical | null;
   extras: Record<string, number | string>;
 };
-
-export type MatKind = "none" | "plastic" | "glass" | "water";
 
 const r6 = (n: number) => (Number.isFinite(n) ? Math.round(n * 1e6) / 1e6 : 0);
 const rgb6 = (c: Rgb): number[] => [r6(c[0]), r6(c[1]), r6(c[2])];

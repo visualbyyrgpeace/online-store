@@ -81,7 +81,7 @@ import {
   type TuneKind,
 } from "@/lib/studio-3d-materials";
 import { STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
-import { GlbError, bakeMaterials, makeZip, packGlb, parseGlb, prepareImport, type GltfJson, type LiveMat, type MatKind, type ZipFile } from "@/lib/studio-3d-glb";
+import { GlbError, bakeMaterials, convertKinds, guessKinds, makeZip, packGlb, parseGlb, prepareImport, type GltfJson, type LiveMat, type MatKind, type ZipFile } from "@/lib/studio-3d-glb";
 import { PresetLibrary } from "@/components/studio-3d-presets";
 import { AxisGizmo, type AxisDir } from "@/components/studio-3d-gizmo";
 import { useAuth } from "@/hooks/use-auth";
@@ -2469,7 +2469,10 @@ export function Studio3DUtility() {
     setAdminBusy(true);
     try {
       const parts = parseGlb(await glbFile.arrayBuffer());
-      const json = prepareImport(parts.json);
+      const prepared = prepareImport(parts.json);
+      // gợi ý ban đầu: thân chai là nhựa, phần nước là nước (đổi lại được ở tab Vật liệu)
+      const guessed = guessKinds(prepared);
+      const json = convertKinds(prepared, guessed);
       let cfg: Record<string, unknown> = {};
       const cfgFile = files.find((f) => f.name.toLowerCase().endsWith(".json"));
       if (cfgFile) {
@@ -2496,10 +2499,11 @@ export function Studio3DUtility() {
         sizeMb: glbFile.size / (1024 * 1024),
       };
       adminRef.current = a;
-      await loadAdmin(a);
+      await loadAdmin(a, { fresh: Object.keys(guessed).map(Number) });
       syncAdminInfo();
       setTab("model");
-      say("Đã mở GLB. Chọn từng phần trong Layer, đặt loại vật liệu rồi chỉnh.");
+      const found = Object.values(guessed).length;
+      say(found ? "Đã mở GLB và tự đoán loại vật liệu (thân là nhựa, nước là nước). Chọn phần trong Layer để đổi lại hoặc chỉnh." : "Đã mở GLB. Chọn từng phần trong Layer, đặt \"Loại (xuất)\" ở tab Vật liệu để có bảng Nhựa / Kính / Nước.");
     } catch (e) {
       console.error(e);
       say(e instanceof GlbError ? e.message : "Không mở được tệp GLB này.");
@@ -3139,6 +3143,7 @@ export function Studio3DUtility() {
                           </BRow>
                         );
                       })}
+                      <p className="text-[11px] leading-4 text-slate-500">Muốn có bảng Thân (Body) hoặc Nước (Water): chọn phần đó trong Layer, mở tab Vật liệu rồi đặt &quot;Loại (xuất)&quot; thành Nhựa / Kính / Nước.</p>
                       {adminInfo.sizeMb > 25 && <p className="text-[11px] leading-4 text-slate-500">Tệp nặng hơn 25 MB: web sẽ tải chậm. Nên giảm kích thước ảnh nhúng hoặc số mặt.</p>}
                       <button type="button" disabled={adminBusy || phase === "loading"} onClick={() => void exportAdmin()} className="inline-flex h-7 w-full items-center justify-center rounded-[5px] bg-black px-2 text-[12px] font-medium text-white transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-40">
                         {adminBusy ? "Đang xử lý..." : "Xuất gói chai (.zip)"}
