@@ -1444,6 +1444,7 @@ export function Studio3DUtility() {
   const [uvSvg, setUvSvg] = useState<string | null>(null);
   const [uvShow, setUvShow] = useState(true);
   const [uvBusy, setUvBusy] = useState(false);
+  const [uvMsg, setUvMsg] = useState<{ kind: "ok" | "warn" | "err"; text: string } | null>(null);
   const uvInput = useRef<HTMLInputElement>(null);
   const uvUrl = useMemo(() => (uvSvg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(uvSvg)}` : null), [uvSvg]);
   // Phiên nhãn đang dùng trên chai: giữ ảnh gốc + vị trí để mở lại căn chỉnh tiếp.
@@ -2250,6 +2251,7 @@ export function Studio3DUtility() {
   }, [labelDialog]);
 
   const closeLabelDialog = () => {
+    setUvMsg(null);
     setLabelDialog(false);
     setDialogDrag(false);
     clearPending();
@@ -2298,20 +2300,42 @@ export function Studio3DUtility() {
     };
   }, [modelId]);
 
+  const uvErrorText = (err: unknown): string => {
+    const e = err as { code?: string; message?: string } | null;
+    const msg = e?.message ?? "";
+    if (e?.code === "42P01" || /studio_uv_templates|schema cache|does not exist/i.test(msg)) {
+      return "Chưa có bảng studio_uv_templates trong Supabase. Hãy chạy file SQL tạo bảng rồi thử lại.";
+    }
+    if (e?.code === "42501" || /row-level security|permission denied/i.test(msg)) {
+      return "Database không nhận tài khoản này là admin (hàm public.is_admin()), nên chưa lưu được.";
+    }
+    return msg || "Không lưu được khung UV.";
+  };
+
   const uploadUv = async (file: File) => {
     if (!studioAdmin || !modelId) return;
     setUvBusy(true);
+    setUvMsg(null);
+    let clean: { svg: string; aspect: number };
     try {
       if (!/\.svg$/i.test(file.name) && file.type !== "image/svg+xml") throw new Error("Hãy chọn tệp .svg.");
-      const { svg, aspect } = cleanUvSvg(await file.text());
-      await saveUvTemplate(modelId, svg);
-      setUvSvg(svg);
-      setUvShow(true);
-      const off = Math.abs(aspect / dialogAspectRef.current - 1) > 0.05;
-      say(off ? `Đã lưu khung UV. Lưu ý: tỉ lệ SVG (${aspect.toFixed(2)}) khác tỉ lệ khung nhãn (${dialogAspectRef.current.toFixed(2)}), SVG sẽ bị kéo giãn cho vừa khung.` : "Đã lưu khung UV.");
+      clean = cleanUvSvg(await file.text());
+    } catch (err) {
+      setUvMsg({ kind: "err", text: err instanceof Error ? err.message : "Không đọc được tệp SVG." });
+      setUvBusy(false);
+      return;
+    }
+    // Hiện ngay để xem thử, rồi mới lưu vào database.
+    setUvSvg(clean.svg);
+    setUvShow(true);
+    const off = Math.abs(clean.aspect / dialogAspectRef.current - 1) > 0.05;
+    const aspectNote = off ? ` Lưu ý: tỉ lệ SVG (${clean.aspect.toFixed(2)}) khác tỉ lệ khung nhãn (${dialogAspectRef.current.toFixed(2)}), SVG bị kéo giãn cho vừa khung.` : "";
+    try {
+      await saveUvTemplate(modelId, clean.svg);
+      setUvMsg({ kind: off ? "warn" : "ok", text: `Đã lưu khung UV.${aspectNote}` });
     } catch (err) {
       console.error(err);
-      say(err instanceof Error && !("code" in err) ? err.message : adminErrorMessage(err));
+      setUvMsg({ kind: "warn", text: `Đang hiện thử khung UV nhưng CHƯA LƯU được: ${uvErrorText(err)}` });
     } finally {
       setUvBusy(false);
     }
@@ -2320,13 +2344,14 @@ export function Studio3DUtility() {
   const removeUv = async () => {
     if (!studioAdmin || !modelId) return;
     setUvBusy(true);
+    setUvMsg(null);
     try {
       await deleteUvTemplate(modelId);
       setUvSvg(null);
-      say("Đã xóa khung UV.");
+      setUvMsg({ kind: "ok", text: "Đã xóa khung UV." });
     } catch (err) {
       console.error(err);
-      say(adminErrorMessage(err));
+      setUvMsg({ kind: "err", text: uvErrorText(err) });
     } finally {
       setUvBusy(false);
     }
@@ -3505,6 +3530,16 @@ export function Studio3DUtility() {
                 </svg>
               </button>
             </div>
+            {uvMsg && (
+              <p
+                role="status"
+                className={`mx-5 mb-2 rounded-lg px-3 py-2 text-xs font-medium sm:mx-6 ${
+                  uvMsg.kind === "ok" ? "bg-emerald-50 text-emerald-800" : uvMsg.kind === "warn" ? "bg-amber-50 text-amber-900" : "bg-red-50 text-red-800"
+                }`}
+              >
+                {uvMsg.text}
+              </p>
+            )}
             <input
               ref={dialogInput}
               type="file"
