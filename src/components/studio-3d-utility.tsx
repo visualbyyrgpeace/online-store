@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
 import {
   DEFAULT_ADJUST,
   EXPORT_SAMPLES,
@@ -85,6 +85,7 @@ import { GlbError, bakeMaterials, convertKinds, guessKinds, makeZip, packGlb, pa
 import { PresetLibrary } from "@/components/studio-3d-presets";
 import { AxisGizmo, type AxisDir } from "@/components/studio-3d-gizmo";
 import { useAuth } from "@/hooks/use-auth";
+import { cleanUvSvg, deleteUvTemplate, getUvTemplate, saveUvTemplate } from "@/services/studio-uv-template-service";
 import {
   deleteStudioPreset,
   isStudioAdmin,
@@ -125,16 +126,15 @@ const btnPrimary =
 /**
  * KHUNG CĂN ẢNH NHÃN (UV) của 3D Studio.
  *
- * Khung trắng ở giữa = toàn bộ vùng UV của nhãn chai (đúng tỉ lệ). Ảnh thiết kế nằm trong một
- * hộp chọn có 8 điểm kéo: kéo thân để di chuyển, kéo điểm để phóng to / thu nhỏ, có thể kéo lệch
- * ra ngoài khung (phần ngoài khung hiện mờ và sẽ bị cắt). Toạ độ tính theo % của khung UV, giống
- * các ô X / Y / Chiều rộng / Chiều cao bên dưới.
+ * Khung "KHUNG NHÃN" ở giữa = toàn bộ vùng UV của nhãn chai (đúng tỉ lệ). Ảnh thiết kế nằm trong
+ * một hộp chọn: kéo thân (hoặc bất kỳ chỗ nào) để di chuyển, kéo 4 cạnh / 4 góc để kéo dãn TỰ DO
+ * từng chiều (bật "Giữ tỉ lệ" nếu cần), hai ngón / lăn chuột để zoom. Có thể kéo ra ngoài khung
+ * (phần ngoài hiện mờ và sẽ bị cắt). Toạ độ tính theo % của khung UV, giống các ô X / Y / Rộng / Cao.
  */
 type LabelRect = { x: number; y: number; w: number; h: number };
 type Handle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
-const MARGIN = 0.2; // vùng xám quanh khung, tính theo cạnh khung (mỗi phía)
-const MIN = 2; // kích thước nhỏ nhất (% khung)
+const MIN = 1; // kích thước nhỏ nhất (% khung)
 const MAX = 1000;
 const SNAP_PX = 6;
 const LABEL_OUT_PX = 3072; // cạnh dài của ảnh nhãn xuất ra làm texture
@@ -169,28 +169,31 @@ function composeLabel(src: HTMLCanvasElement, frameAspect: number, r: LabelRect,
   return c;
 }
 
-function resize(id: Handle, r0: LabelRect, dx: number, dy: number, keep: boolean): LabelRect {
-  const hasW = id.includes("w");
-  const hasE = id.includes("e");
-  const hasN = id.includes("n");
-  const hasS = id.includes("s");
-  let w = r0.w;
-  let h = r0.h;
-  if (hasE) w = r0.w + dx;
-  if (hasW) w = r0.w - dx;
-  if (hasS) h = r0.h + dy;
-  if (hasN) h = r0.h - dy;
-  w = Math.min(MAX, Math.max(MIN, w));
-  h = Math.min(MAX, Math.max(MIN, h));
+const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
+
+/** Phóng to / thu nhỏ quanh một điểm (toạ độ % khung): điểm đó đứng yên trên màn hình. */
+function scaleAround(r: LabelRect, k: number, cx: number, cy: number): LabelRect {
+  const kk = clamp(k, Math.max(MIN / r.w, MIN / r.h), Math.min(MAX / r.w, MAX / r.h));
+  return { x: cx - (cx - r.x) * kk, y: cy - (cy - r.y) * kk, w: r.w * kk, h: r.h * kk };
+}
+
+/**
+ * Kéo một điểm / cạnh để đổi kích thước. Mặc định kéo TỰ DO từng chiều (không giữ tỉ lệ);
+ * keep = giữ tỉ lệ, center = co giãn đối xứng quanh tâm.
+ */
+function resize(id: Handle, r0: LabelRect, dx: number, dy: number, keep: boolean, center: boolean): LabelRect {
+  const sx = id.includes("e") ? 1 : id.includes("w") ? -1 : 0;
+  const sy = id.includes("s") ? 1 : id.includes("n") ? -1 : 0;
+  const m = center ? 2 : 1;
+  let w = clamp(r0.w + sx * dx * m, MIN, MAX);
+  let h = clamp(r0.h + sy * dy * m, MIN, MAX);
   if (keep) {
     const r = r0.w / r0.h;
-    const horiz = hasE || hasW;
-    const vert = hasN || hasS;
-    if (horiz && vert) {
+    if (sx && sy) {
       const s = Math.max(w / r0.w, h / r0.h);
       w = r0.w * s;
       h = r0.h * s;
-    } else if (horiz) h = w / r;
+    } else if (sx) h = w / r;
     else w = h * r;
     if (w < MIN) {
       w = MIN;
@@ -200,21 +203,20 @@ function resize(id: Handle, r0: LabelRect, dx: number, dy: number, keep: boolean
       h = MIN;
       w = h * r;
     }
+    const over = Math.max(w / MAX, h / MAX, 1);
+    w /= over;
+    h /= over;
   }
-  const x = hasW ? r0.x + r0.w - w : hasE ? r0.x : r0.x + (r0.w - w) / 2;
-  const y = hasN ? r0.y + r0.h - h : hasS ? r0.y : r0.y + (r0.h - h) / 2;
+  const x = center ? r0.x + (r0.w - w) / 2 : sx < 0 ? r0.x + r0.w - w : sx > 0 ? r0.x : r0.x + (r0.w - w) / 2;
+  const y = center ? r0.y + (r0.h - h) / 2 : sy < 0 ? r0.y + r0.h - h : sy > 0 ? r0.y : r0.y + (r0.h - h) / 2;
   return { x, y, w, h };
 }
 
 const HANDLES: { id: Handle; left: string; top: string; cursor: string }[] = [
   { id: "nw", left: "0%", top: "0%", cursor: "nwse-resize" },
-  { id: "n", left: "50%", top: "0%", cursor: "ns-resize" },
   { id: "ne", left: "100%", top: "0%", cursor: "nesw-resize" },
-  { id: "e", left: "100%", top: "50%", cursor: "ew-resize" },
   { id: "se", left: "100%", top: "100%", cursor: "nwse-resize" },
-  { id: "s", left: "50%", top: "100%", cursor: "ns-resize" },
   { id: "sw", left: "0%", top: "100%", cursor: "nesw-resize" },
-  { id: "w", left: "0%", top: "50%", cursor: "ew-resize" },
 ];
 
 function NumField({ label, value, onCommit }: { label: string; value: number; onCommit: (n: number) => void }) {
@@ -224,7 +226,7 @@ function NumField({ label, value, onCommit }: { label: string; value: number; on
     if (!focus.current) setTxt(fmtPct(value));
   }, [value]);
   return (
-    <label className="flex h-10 w-[104px] items-center gap-2 rounded-xl border border-slate-200 bg-white pl-3 pr-2.5 text-xs font-medium text-slate-500 focus-within:border-slate-900">
+    <label className="flex h-10 min-w-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white pl-2.5 pr-2 text-xs font-medium text-slate-500 focus-within:border-slate-900">
       <span className="shrink-0">{label}</span>
       <input
         inputMode="decimal"
@@ -247,6 +249,11 @@ function NumField({ label, value, onCommit }: { label: string; value: number; on
 
 const chip =
   "inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-800 transition hover:border-slate-900";
+const chipOn = "inline-flex h-10 items-center justify-center rounded-xl border border-black bg-black px-3.5 text-sm font-medium text-white transition";
+
+type Gesture =
+  | { kind: "drag"; mode: "move" | Handle; sx: number; sy: number; r0: LabelRect }
+  | { kind: "pinch"; d0: number; mx0: number; my0: number; r0: LabelRect };
 
 function LabelPlacer({
   aspect,
@@ -257,7 +264,9 @@ function LabelPlacer({
   onChange,
   bg,
   onBg,
+  uv,
 }: {
+  uv: string | null; // khung UV (SVG) hiển thị đè lên, chỉ để canh, không in lên chai
   aspect: number; // rộng / cao của khung UV
   src: string;
   imgW: number;
@@ -268,14 +277,20 @@ function LabelPlacer({
   onBg: (hex: string) => void;
 }) {
   const stage = useRef<HTMLDivElement>(null);
-  const area = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
-  const drag = useRef<{ mode: "move" | Handle; sx: number; sy: number; r0: LabelRect } | null>(null);
-  const [lock, setLock] = useState(true);
+  const pts = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<Gesture | null>(null);
+  const rectRef = useRef(rect);
+  const [lock, setLock] = useState(false); // mặc định kéo giãn TỰ DO
+  const [snapOn, setSnapOn] = useState(true);
   const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] });
 
   useEffect(() => {
-    const el = area.current;
+    rectRef.current = rect;
+  });
+
+  useEffect(() => {
+    const el = stage.current;
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
       const r = entries[0]?.contentRect;
@@ -284,35 +299,23 @@ function LabelPlacer({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const stageW = Math.max(0, Math.min(box.w, box.h * aspect));
-  const stageH = stageW / aspect;
+
+  // Khung UV chiếm gần hết vùng làm việc; phần còn lại xung quanh dùng để kéo ảnh tràn ra ngoài.
+  const pad = clamp(Math.min(box.w, box.h) * 0.1, 14, 44);
+  const frameW = Math.max(1, Math.min(box.w - 2 * pad, (box.h - 2 * pad) * aspect));
+  const frameH = frameW / aspect;
+  const frameL = (box.w - frameW) / 2;
+  const frameT = (box.h - frameH) / 2;
+  const ready = box.w > 0 && box.h > 0;
 
   const imgAspect = imgW / imgH;
-  const total = 1 + 2 * MARGIN;
-  const inset = (MARGIN / total) * 100; // % của stage
-  const frameSpan = (1 / total) * 100;
-  const toStage = (v: number) => inset + (v / 100) * frameSpan; // % khung → % stage
-  const sizeToStage = (v: number) => (v / 100) * frameSpan;
-  const ratio = useMemo(() => rect.w / rect.h, [rect.w, rect.h]);
-
-  /** Chuyển pixel màn hình sang % khung UV. */
-  const frameDelta = (px: number, py: number) => {
-    const b = stage.current?.getBoundingClientRect();
-    if (!b || !b.width) return { dx: 0, dy: 0, fw: 1 };
-    const fw = b.width / total;
-    const fh = b.height / total;
-    return { dx: (px / fw) * 100, dy: (py / fh) * 100, fw };
-  };
-
-  const begin = (mode: "move" | Handle) => (e: ReactPointerEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    drag.current = { mode, sx: e.clientX, sy: e.clientY, r0: rect };
-  };
+  const pxW = (rect.w / 100) * frameW;
+  const pxH = (rect.h / 100) * frameH;
+  const boxPx = { left: frameL + (rect.x / 100) * frameW, top: frameT + (rect.y / 100) * frameH, width: pxW, height: pxH };
+  const inFrame = { left: `${rect.x}%`, top: `${rect.y}%`, width: `${rect.w}%`, height: `${rect.h}%` };
 
   const snapAxis = (start: number, size: number, thresh: number, guideList: number[]) => {
-    // thử khớp cạnh trái/giữa/phải với 0 / 50 / 100
+    // khớp cạnh trái/giữa/phải với 0 / 50 / 100
     let best = { d: thresh + 1, shift: 0, at: 0 };
     for (const target of [0, 50, 100]) {
       for (const pos of [start, start + size / 2, start + size]) {
@@ -327,32 +330,120 @@ function LabelPlacer({
     return start;
   };
 
-  const onMove = (e: ReactPointerEvent) => {
-    const d = drag.current;
-    if (!d) return;
-    const { dx, dy, fw } = frameDelta(e.clientX - d.sx, e.clientY - d.sy);
-    if (d.mode === "move") {
-      const gv: number[] = [];
-      const gh: number[] = [];
-      let x = d.r0.x + dx;
-      let y = d.r0.y + dy;
-      if (!e.altKey) {
-        const th = (SNAP_PX / fw) * 100;
-        x = snapAxis(x, d.r0.w, th, gv);
-        y = snapAxis(y, d.r0.h, th, gh);
+  const snapEdge = (v: number, thresh: number, guideList: number[]) => {
+    for (const t of [0, 50, 100]) {
+      if (Math.abs(v - t) <= thresh) {
+        guideList.push(t);
+        return t;
       }
-      setGuides({ v: gv, h: gh });
-      onChange({ ...d.r0, x, y });
-    } else {
-      const keep = e.shiftKey ? !lock : lock;
-      setGuides({ v: [], h: [] });
-      onChange(resize(d.mode, d.r0, dx, dy, keep));
+    }
+    return v;
+  };
+
+  const startPinch = () => {
+    const [a, b] = [...pts.current.values()];
+    if (!a || !b) return;
+    gesture.current = {
+      kind: "pinch",
+      d0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      mx0: (a.x + b.x) / 2,
+      my0: (a.y + b.y) / 2,
+      r0: rectRef.current,
+    };
+  };
+
+  const onDown = (e: ReactPointerEvent) => {
+    e.preventDefault();
+    stage.current?.setPointerCapture(e.pointerId);
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.current?.focus({ preventScroll: true });
+    if (pts.current.size === 1) {
+      const h = (e.target as HTMLElement).closest("[data-h]")?.getAttribute("data-h") ?? "move";
+      gesture.current = { kind: "drag", mode: h as "move" | Handle, sx: e.clientX, sy: e.clientY, r0: rectRef.current };
+    } else if (pts.current.size === 2) {
+      startPinch();
     }
   };
 
-  const end = () => {
-    drag.current = null;
+  const onMove = (e: ReactPointerEvent) => {
+    if (!pts.current.has(e.pointerId)) return;
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gesture.current;
+    if (!g) return;
+    const b = stage.current?.getBoundingClientRect();
+    if (!b) return;
+
+    if (g.kind === "pinch") {
+      const [p, q] = [...pts.current.values()];
+      if (!p || !q) return;
+      const k = Math.hypot(p.x - q.x, p.y - q.y) / g.d0;
+      const mx = (p.x + q.x) / 2;
+      const my = (p.y + q.y) / 2;
+      const cx = ((g.mx0 - b.left - frameL) / frameW) * 100;
+      const cy = ((g.my0 - b.top - frameT) / frameH) * 100;
+      const r = scaleAround(g.r0, k, cx, cy);
+      onChange({ ...r, x: r.x + ((mx - g.mx0) / frameW) * 100, y: r.y + ((my - g.my0) / frameH) * 100 });
+      return;
+    }
+
+    const dx = ((e.clientX - g.sx) / frameW) * 100;
+    const dy = ((e.clientY - g.sy) / frameH) * 100;
+    const thX = (SNAP_PX / frameW) * 100;
+    const thY = (SNAP_PX / frameH) * 100;
+    const snap = e.altKey ? !snapOn : snapOn;
+    const gv: number[] = [];
+    const gh: number[] = [];
+    if (g.mode === "move") {
+      let x = g.r0.x + dx;
+      let y = g.r0.y + dy;
+      if (snap) {
+        x = snapAxis(x, g.r0.w, thX, gv);
+        y = snapAxis(y, g.r0.h, thY, gh);
+      }
+      setGuides({ v: gv, h: gh });
+      onChange({ ...g.r0, x, y });
+    } else {
+      const keep = e.shiftKey ? !lock : lock;
+      let r = resize(g.mode, g.r0, dx, dy, keep, false);
+      if (snap && !keep) {
+        // cạnh đang kéo hít vào mép / giữa khung → dễ kéo vừa khít khung
+        if (g.mode.includes("e")) {
+          const right = snapEdge(r.x + r.w, thX, gv);
+          r = { ...r, w: Math.max(MIN, right - r.x) };
+        } else if (g.mode.includes("w")) {
+          const left = snapEdge(r.x, thX, gv);
+          r = { ...r, w: Math.max(MIN, r.x + r.w - left), x: left };
+        }
+        if (g.mode.includes("s")) {
+          const bottom = snapEdge(r.y + r.h, thY, gh);
+          r = { ...r, h: Math.max(MIN, bottom - r.y) };
+        } else if (g.mode.includes("n")) {
+          const top = snapEdge(r.y, thY, gh);
+          r = { ...r, h: Math.max(MIN, r.y + r.h - top), y: top };
+        }
+      }
+      setGuides({ v: gv, h: gh });
+      onChange(r);
+    }
+  };
+
+  const onUp = (e: ReactPointerEvent) => {
+    pts.current.delete(e.pointerId);
     setGuides({ v: [], h: [] });
+    const n = pts.current.size;
+    if (n === 0) gesture.current = null;
+    else if (n === 1) {
+      const p = [...pts.current.values()][0]!;
+      gesture.current = { kind: "drag", mode: "move", sx: p.x, sy: p.y, r0: rectRef.current };
+    } else startPinch();
+  };
+
+  const onWheel = (e: ReactWheelEvent) => {
+    const b = stage.current?.getBoundingClientRect();
+    if (!b) return;
+    const cx = ((e.clientX - b.left - frameL) / frameW) * 100;
+    const cy = ((e.clientY - b.top - frameT) / frameH) * 100;
+    onChange(scaleAround(rect, Math.exp(-e.deltaY * 0.0015), cx, cy));
   };
 
   const onKey = (e: ReactKeyboardEvent) => {
@@ -365,97 +456,131 @@ function LabelPlacer({
   };
 
   const setW = (w: number) => {
-    const nw = Math.min(MAX, Math.max(MIN, w));
-    onChange(lock ? { ...rect, w: nw, h: nw / ratio } : { ...rect, w: nw });
+    const nw = clamp(w, MIN, MAX);
+    onChange(lock ? { ...rect, w: nw, h: nw / (rect.w / rect.h) } : { ...rect, w: nw });
   };
   const setH = (h: number) => {
-    const nh = Math.min(MAX, Math.max(MIN, h));
-    onChange(lock ? { ...rect, h: nh, w: nh * ratio } : { ...rect, h: nh });
+    const nh = clamp(h, MIN, MAX);
+    onChange(lock ? { ...rect, h: nh, w: nh * (rect.w / rect.h) } : { ...rect, h: nh });
   };
 
-  const imgStyle = (r: LabelRect, toPct: boolean) =>
-    toPct
-      ? { left: `${toStage(r.x)}%`, top: `${toStage(r.y)}%`, width: `${sizeToStage(r.w)}%`, height: `${sizeToStage(r.h)}%` }
-      : { left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` };
+  const dot = "block border-2 border-blue-500 bg-white shadow";
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      <div ref={area} className="grid min-h-0 flex-1 place-items-center overflow-hidden">
-        <div
-          ref={stage}
-          onPointerMove={onMove}
-          onPointerUp={end}
-          onPointerCancel={end}
-          style={{ width: stageW, height: stageH }}
-          className="relative touch-none select-none overflow-hidden rounded-lg bg-slate-300/70"
-        >
-          {/* phần ảnh nằm ngoài khung: hiện mờ */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt="" draggable={false} style={{ ...imgStyle(rect, true), opacity: 0.35 }} className="pointer-events-none absolute object-fill" />
-
-          {/* khung UV (cắt ảnh) */}
-          <div
-            className="absolute overflow-hidden shadow-sm ring-1 ring-slate-400"
-            style={{ left: `${inset}%`, top: `${inset}%`, width: `${frameSpan}%`, height: `${frameSpan}%`, background: bg }}
-          >
+      <div
+        ref={stage}
+        tabIndex={0}
+        role="application"
+        aria-label="Căn ảnh nhãn: kéo để di chuyển, kéo các điểm để kéo dãn, hai ngón để phóng to thu nhỏ, phím mũi tên để nhích"
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        onWheel={onWheel}
+        onKeyDown={onKey}
+        className="relative min-h-[220px] flex-1 cursor-move touch-none select-none overflow-hidden rounded-2xl bg-slate-300/70 outline-none"
+      >
+        {ready && (
+          <>
+            {/* phần ảnh nằm ngoài khung: hiện mờ */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt="Ảnh nhãn" draggable={false} style={imgStyle(rect, false)} className="pointer-events-none absolute object-fill" />
-            {guides.v.map((g) => (
-              <div key={`v${g}`} className="pointer-events-none absolute inset-y-0 w-px bg-fuchsia-500" style={{ left: `${g}%` }} />
-            ))}
-            {guides.h.map((g) => (
-              <div key={`h${g}`} className="pointer-events-none absolute inset-x-0 h-px bg-fuchsia-500" style={{ top: `${g}%` }} />
-            ))}
-          </div>
+            <img src={src} alt="" draggable={false} style={{ ...boxPx, opacity: 0.35 }} className="pointer-events-none absolute max-w-none object-fill" />
 
-          {/* hộp chọn + 8 điểm kéo */}
-          <div
-            tabIndex={0}
-            role="group"
-            aria-label="Ảnh nhãn"
-            onPointerDown={begin("move")}
-            onKeyDown={onKey}
-            className="absolute cursor-move border border-blue-500 outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
-            style={imgStyle(rect, true)}
-          >
-            {HANDLES.map((h) => (
-              <span
-                key={h.id}
-                onPointerDown={begin(h.id)}
-                style={{ left: h.left, top: h.top, cursor: h.cursor }}
-                className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 border border-blue-500 bg-white"
-              />
-            ))}
-          </div>
-        </div>
+            {/* KHUNG NHÃN (UV): chỉ phần trong khung này được in lên chai */}
+            <div
+              className="pointer-events-none absolute overflow-hidden rounded-[3px] shadow-[0_0_0_2px_rgba(15,23,42,0.55),0_0_0_9999px_rgba(15,23,42,0.08)]"
+              style={{ left: frameL, top: frameT, width: frameW, height: frameH, background: bg }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={src} alt="Ảnh nhãn" draggable={false} style={inFrame} className="absolute max-w-none object-fill" />
+              {uv ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={uv} alt="" draggable={false} className="absolute inset-0 h-full w-full max-w-none object-fill" />
+              ) : (
+                <>
+                  <div className="absolute inset-y-0 left-1/2 w-px bg-sky-500/30" />
+                  <div className="absolute inset-x-0 top-1/2 h-px bg-sky-500/30" />
+                </>
+              )}
+              {guides.v.map((g) => (
+                <div key={`v${g}`} className="absolute inset-y-0 w-px bg-fuchsia-500" style={{ left: `${g}%` }} />
+              ))}
+              {guides.h.map((g) => (
+                <div key={`h${g}`} className="absolute inset-x-0 h-px bg-fuchsia-500" style={{ top: `${g}%` }} />
+              ))}
+            </div>
+            <span className="pointer-events-none absolute rounded-md bg-slate-900/70 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white" style={{ left: frameL + 6, top: Math.max(4, frameT - 22) }}>
+              KHUNG NHÃN
+            </span>
+
+            {/* hộp ảnh + điểm kéo */}
+            <div data-h="move" className="absolute border border-blue-500" style={boxPx}>
+              {/* cạnh: dải kéo dài suốt cạnh, vùng chạm 28px */}
+              {(["n", "s"] as const).map((id) => (
+                <div
+                  key={id}
+                  data-h={id}
+                  style={{ left: "50%", top: id === "n" ? "0%" : "100%", width: Math.max(28, pxW - 56), height: 28, cursor: "ns-resize" }}
+                  className="absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center"
+                >
+                  <span className={`${dot} h-2 w-6 rounded-full`} />
+                </div>
+              ))}
+              {(["w", "e"] as const).map((id) => (
+                <div
+                  key={id}
+                  data-h={id}
+                  style={{ top: "50%", left: id === "w" ? "0%" : "100%", height: Math.max(28, pxH - 56), width: 28, cursor: "ew-resize" }}
+                  className="absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center"
+                >
+                  <span className={`${dot} h-6 w-2 rounded-full`} />
+                </div>
+              ))}
+              {/* góc: vùng chạm 40px */}
+              {HANDLES.map((h) => (
+                <div
+                  key={h.id}
+                  data-h={h.id}
+                  style={{ left: h.left, top: h.top, cursor: h.cursor }}
+                  className="absolute grid h-10 w-10 -translate-x-1/2 -translate-y-1/2 place-items-center"
+                >
+                  <span className={`${dot} h-3.5 w-3.5 rounded-[4px]`} />
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-2">
+      <div className="grid grid-cols-4 gap-2">
         <NumField label="X" value={rect.x} onCommit={(x) => onChange({ ...rect, x })} />
         <NumField label="Y" value={rect.y} onCommit={(y) => onChange({ ...rect, y })} />
         <NumField label="Rộng" value={rect.w} onCommit={setW} />
         <NumField label="Cao" value={rect.h} onCommit={setH} />
-        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "contain"))} title="Vừa vặn">
+      </div>
+
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "contain"))} title="Ảnh nằm gọn trong khung, giữ tỉ lệ">
           Vừa vặn
         </button>
-        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "cover"))} title="Điền kín khung">
+        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "cover"))} title="Ảnh phủ kín khung, giữ tỉ lệ (có thể bị cắt mép)">
           Điền
         </button>
-        <button
-          type="button"
-          aria-pressed={lock}
-          title={lock ? "Đang giữ tỉ lệ" : "Không giữ tỉ lệ"}
-          aria-label="Giữ tỉ lệ"
-          onClick={() => setLock(!lock)}
-          className={`grid h-10 w-10 place-items-center rounded-xl border transition ${lock ? "border-black bg-black text-white" : "border-slate-200 bg-white text-slate-700 hover:border-slate-900"}`}
-        >
-          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="5" y="11" width="14" height="9" rx="2" />
-            <path d={lock ? "M8 11V8a4 4 0 0 1 8 0v3" : "M8 11V8a4 4 0 0 1 7.5-1.5"} />
-          </svg>
+        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "stretch"))} title="Kéo giãn đúng bằng khung (có thể bị méo)">
+          Kéo giãn
+        </button>
+        <button type="button" aria-pressed={lock} className={lock ? chipOn : chip} onClick={() => setLock(!lock)} title="Bật: kéo điểm sẽ giữ nguyên tỉ lệ ảnh. Tắt: kéo giãn tự do (giữ Shift để đảo tạm thời)">
+          {lock ? "Giữ tỉ lệ: Bật" : "Giữ tỉ lệ: Tắt"}
+        </button>
+        <button type="button" aria-pressed={snapOn} className={snapOn ? chipOn : chip} onClick={() => setSnapOn(!snapOn)} title="Tự hít vào mép / giữa khung (giữ Alt để đảo tạm thời)">
+          Hít khung
         </button>
         <input type="color" value={bg} onChange={(e) => onBg(e.target.value)} title="Màu nền khung" aria-label="Màu nền khung" className="h-10 w-10 cursor-pointer rounded-xl border border-slate-200 bg-white p-1" />
       </div>
+      <p className="text-center text-[11px] leading-snug text-slate-500">
+        Kéo ảnh để di chuyển · kéo cạnh / góc để kéo dãn tự do · hai ngón (hoặc lăn chuột) để phóng to, thu nhỏ · phần ngoài khung sẽ bị cắt
+      </p>
     </div>
   );
 }
@@ -1315,6 +1440,12 @@ export function Studio3DUtility() {
   const [pending, setPending] = useState<{ canvas: HTMLCanvasElement; url: string; name: string } | null>(null);
   const [placement, setPlacement] = useState<LabelRect>({ x: 0, y: 0, w: 100, h: 100 });
   const [frameBg, setFrameBg] = useState("#ffffff");
+  // Khung UV (SVG) của mẫu chai đang chọn: admin tải lên, mọi người thấy khi căn nhãn.
+  const [uvSvg, setUvSvg] = useState<string | null>(null);
+  const [uvShow, setUvShow] = useState(true);
+  const [uvBusy, setUvBusy] = useState(false);
+  const uvInput = useRef<HTMLInputElement>(null);
+  const uvUrl = useMemo(() => (uvSvg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(uvSvg)}` : null), [uvSvg]);
   // Phiên nhãn đang dùng trên chai: giữ ảnh gốc + vị trí để mở lại căn chỉnh tiếp.
   const labelSession = useRef<{ canvas: HTMLCanvasElement; url: string; name: string; placement: LabelRect; bg: string } | null>(null);
 
@@ -2149,6 +2280,55 @@ export function Studio3DUtility() {
       say("Đã thay nhãn chai.");
       setMatTab("label");
       closeLabelDialog();
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    const t = window.setTimeout(() => {
+      setUvSvg(null);
+      if (!modelId) return;
+      void getUvTemplate(modelId).then((svg) => {
+        if (!cancelled) setUvSvg(svg);
+      });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [modelId]);
+
+  const uploadUv = async (file: File) => {
+    if (!studioAdmin || !modelId) return;
+    setUvBusy(true);
+    try {
+      if (!/\.svg$/i.test(file.name) && file.type !== "image/svg+xml") throw new Error("Hãy chọn tệp .svg.");
+      const { svg, aspect } = cleanUvSvg(await file.text());
+      await saveUvTemplate(modelId, svg);
+      setUvSvg(svg);
+      setUvShow(true);
+      const off = Math.abs(aspect / dialogAspectRef.current - 1) > 0.05;
+      say(off ? `Đã lưu khung UV. Lưu ý: tỉ lệ SVG (${aspect.toFixed(2)}) khác tỉ lệ khung nhãn (${dialogAspectRef.current.toFixed(2)}), SVG sẽ bị kéo giãn cho vừa khung.` : "Đã lưu khung UV.");
+    } catch (err) {
+      console.error(err);
+      say(err instanceof Error && !("code" in err) ? err.message : adminErrorMessage(err));
+    } finally {
+      setUvBusy(false);
+    }
+  };
+
+  const removeUv = async () => {
+    if (!studioAdmin || !modelId) return;
+    setUvBusy(true);
+    try {
+      await deleteUvTemplate(modelId);
+      setUvSvg(null);
+      say("Đã xóa khung UV.");
+    } catch (err) {
+      console.error(err);
+      say(adminErrorMessage(err));
+    } finally {
+      setUvBusy(false);
     }
   };
 
@@ -3287,7 +3467,38 @@ export function Studio3DUtility() {
             className="fade-up flex h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:h-[min(88dvh,780px)] sm:rounded-3xl"
           >
             <div className="flex items-center justify-between px-5 py-3 sm:px-6">
-              <h2 className="text-base font-semibold text-slate-950">Căn nhãn</h2>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-slate-950">Căn nhãn</h2>
+                {uvSvg && (
+                  <button type="button" aria-pressed={uvShow} onClick={() => setUvShow(!uvShow)} className={`${btn} ${uvShow ? "" : "opacity-60"}`} title="Hiện / ẩn khung UV để canh nhãn">
+                    Khung UV: {uvShow ? "Bật" : "Tắt"}
+                  </button>
+                )}
+                {studioAdmin && (
+                  <>
+                    <input
+                      ref={uvInput}
+                      type="file"
+                      accept=".svg,image/svg+xml"
+                      className="sr-only"
+                      tabIndex={-1}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = "";
+                        if (f) void uploadUv(f);
+                      }}
+                    />
+                    <button type="button" disabled={uvBusy} onClick={() => uvInput.current?.click()} className={btn} title="Chỉ admin: tải khung UV dạng SVG cho mẫu chai này">
+                      {uvBusy ? "Đang lưu…" : uvSvg ? "Đổi khung UV (SVG)" : "Tải khung UV (SVG)"}
+                    </button>
+                    {uvSvg && (
+                      <button type="button" disabled={uvBusy} onClick={() => void removeUv()} className={btn}>
+                        Xóa khung UV
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
               <button type="button" onClick={closeLabelDialog} aria-label="Đóng" className="grid h-9 w-9 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M6 6l12 12M18 6L6 18" />
@@ -3317,6 +3528,7 @@ export function Studio3DUtility() {
                   onChange={setPlacement}
                   bg={frameBg}
                   onBg={setFrameBg}
+                  uv={uvShow ? uvUrl : null}
                 />
               ) : (
                 <div
@@ -3341,11 +3553,15 @@ export function Studio3DUtility() {
                     const f = e.dataTransfer.files[0];
                     if (f) void pickForDialog(f);
                   }}
-                  className={`grid h-full w-full cursor-pointer place-items-center rounded-2xl border-2 border-dashed bg-white transition ${
+                  className={`relative grid h-full w-full cursor-pointer place-items-center overflow-hidden rounded-2xl border-2 border-dashed bg-white transition ${
                     dialogDrag ? "border-blue-500 bg-blue-50" : "border-slate-300 hover:border-slate-500"
                   }`}
                 >
-                  <div className="text-center">
+                  {uvShow && uvUrl && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={uvUrl} alt="" draggable={false} className="pointer-events-none absolute inset-2 h-[calc(100%-1rem)] w-[calc(100%-1rem)] object-contain" />
+                  )}
+                  <div className="relative text-center">
                     <p className="text-5xl font-light leading-none text-slate-400">+</p>
                     <p className="mt-3 text-sm font-semibold text-slate-800">{imageBusy ? "Đang xử lý…" : "Chọn hoặc thả ảnh"}</p>
                   </div>
