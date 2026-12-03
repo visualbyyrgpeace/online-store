@@ -179,11 +179,11 @@ function NumField({
       onPointerUp={onUp}
       onPointerCancel={onUp}
       onKeyDown={onKey}
-      className={`relative h-[22px] select-none overflow-hidden rounded-[4px] bg-[#545454] text-[11.5px] outline-none focus-visible:ring-1 focus-visible:ring-white/70 ${
-        disabled ? "cursor-not-allowed opacity-45" : "cursor-ew-resize hover:bg-[#606060]"
+      className={`relative h-[22px] select-none overflow-hidden rounded-[4px] bg-slate-100 text-[11.5px] outline-none focus-visible:ring-1 focus-visible:ring-slate-900/60 ${
+        disabled ? "cursor-not-allowed opacity-45" : "cursor-ew-resize hover:bg-slate-200"
       }`}
     >
-      <span className="pointer-events-none absolute inset-y-0 left-0 bg-[#4772b3]" style={{ width: `${clamp01(value) * 100}%` }} aria-hidden="true" />
+      <span className="pointer-events-none absolute inset-y-0 left-0 bg-slate-300" style={{ width: `${clamp01(value) * 100}%` }} aria-hidden="true" />
       {editing ? (
         <input
           autoFocus
@@ -200,12 +200,12 @@ function NumField({
               e.currentTarget.blur();
             }
           }}
-          className="relative z-10 h-full w-full bg-[#1d1d1d] px-2 text-center tabular-nums text-white outline-none"
+          className="relative z-10 h-full w-full border border-slate-900 bg-white px-2 text-center tabular-nums text-slate-900 outline-none"
           aria-label={label}
           inputMode="decimal"
         />
       ) : (
-        <span className="pointer-events-none relative z-10 flex h-full items-center justify-between px-2 text-[#ececec]">
+        <span className="pointer-events-none relative z-10 flex h-full items-center justify-between px-2 text-slate-900">
           <span>{label}</span>
           <span className="tabular-nums">{value.toFixed(3)}</span>
         </span>
@@ -218,7 +218,7 @@ function NumField({
 
 function Toggle<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <div className="flex overflow-hidden rounded-[4px] bg-[#545454]" role="tablist">
+    <div className="flex overflow-hidden rounded-[4px] bg-slate-100" role="tablist">
       {options.map((o) => (
         <button
           key={o.value}
@@ -226,7 +226,7 @@ function Toggle<T extends string>({ value, options, onChange }: { value: T; opti
           role="tab"
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`h-[22px] flex-1 text-[11.5px] transition ${value === o.value ? "bg-[#4772b3] text-white" : "text-[#d6d6d6] hover:bg-[#606060]"}`}
+          className={`h-[22px] flex-1 text-[11.5px] transition ${value === o.value ? "bg-black text-white" : "text-slate-600 hover:bg-slate-200"}`}
         >
           {o.label}
         </button>
@@ -361,7 +361,7 @@ export function BlenderColorPanel({
   };
 
   return (
-    <div className="w-[216px] select-none space-y-2 rounded-lg border border-black/50 bg-[#2b2b2b] p-[10px] text-[#e6e6e6] shadow-2xl">
+    <div className="w-[216px] select-none space-y-2 rounded-lg border border-slate-200 bg-white p-[10px] text-slate-900 shadow-2xl">
       <div className="flex items-start gap-3">
         <div className="relative shrink-0" style={{ width: WHEEL, height: WHEEL }}>
           <div
@@ -394,7 +394,7 @@ export function BlenderColorPanel({
           ref={barRef}
           role="application"
           aria-label="Thanh Value (độ sáng)"
-          className="relative shrink-0 touch-none cursor-ns-resize rounded-[3px] border border-black/60"
+          className="relative shrink-0 touch-none cursor-ns-resize rounded-[3px] border border-slate-300"
           style={{ width: BAR_W, height: WHEEL, background: `linear-gradient(to bottom, ${stops})` }}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -449,7 +449,7 @@ export function BlenderColorPanel({
         <NumField label="Alpha" value={alpha ?? 1} onChange={(t) => onAlpha?.(t)} disabled={!onAlpha} />
       </div>
 
-      <label className="flex items-center gap-2 text-[11.5px] text-[#bdbdbd]">
+      <label className="flex items-center gap-2 text-[11.5px] text-slate-500">
         <span className="w-7 shrink-0">Hex</span>
         <input
           value={hexText ?? hexNow}
@@ -465,7 +465,7 @@ export function BlenderColorPanel({
           }}
           spellCheck={false}
           maxLength={7}
-          className="h-[22px] min-w-0 flex-1 rounded-[4px] bg-[#1d1d1d] px-2 text-center uppercase tabular-nums text-white outline-none focus:ring-1 focus:ring-[#4772b3]"
+          className="h-[22px] min-w-0 flex-1 rounded-[4px] bg-slate-100 px-2 text-center uppercase tabular-nums text-slate-900 outline-none focus:ring-1 focus:ring-slate-900"
           aria-label="Mã màu hex"
         />
       </label>
