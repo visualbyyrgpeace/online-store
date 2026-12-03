@@ -779,17 +779,6 @@ function BColorPick({ value, onChange, label }: { value: string; onChange: (hex:
   );
 }
 
-/** Tên hiển thị cho mỗi vật liệu: lấy theo tên vật thể (mesh) đang dùng nó; trùng tên thì thêm tên vật liệu để phân biệt. */
-function partLabelsOf(store: PartStore): string[] {
-  const raw = store.mats.map((m) => {
-    const e = store.meshes.find((x) => x.mat === m);
-    return prettyName(e?.chain[0] ?? (m.name ?? "").trim()) || "Vật liệu";
-  });
-  const count = new Map<string, number>();
-  for (const n of raw) count.set(n, (count.get(n) ?? 0) + 1);
-  return raw.map((n, i) => ((count.get(n) ?? 0) > 1 ? `${n} · ${(store.mats[i]?.name ?? "").trim() || i + 1}` : n));
-}
-
 /** Ô màu duy nhất (bấm để mở bảng chọn màu), cùng kiểu với ô Base Color ở cột phải. */
 function BColorBox({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
   return (
@@ -802,20 +791,20 @@ function BColorBox({ label, value, onChange }: { label: string; value: string; o
   );
 }
 
-/** Danh sách vật thể của file đang mở: bao nhiêu vật thể thì bấy nhiêu nút, tự xuống dòng. */
-function BPartList({ label, value, items, onChange }: { label: string; value: number | null; items: { id: number; label: string }[]; onChange: (id: number) => void }) {
+/** Danh sách vật thể của file đang mở (đúng như cây Layer): bao nhiêu vật thể thì bấy nhiêu nút, tự xuống dòng. */
+function BPartList({ label, value, items, onChange }: { label: string; value: string | null; items: { key: string; label: string }[]; onChange: (key: string) => void }) {
   return (
     <div role="tablist" aria-label={label} className="flex flex-wrap gap-1">
       {items.map((o) => (
         <button
-          key={o.id}
+          key={o.key}
           type="button"
           role="tab"
-          aria-selected={value === o.id}
+          aria-selected={value === o.key}
           title={o.label}
-          onClick={() => onChange(o.id)}
+          onClick={() => onChange(o.key)}
           className={`h-6 max-w-full truncate rounded-[5px] px-2 text-[11.5px] transition focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60 ${
-            value === o.id ? "bg-black text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+            value === o.key ? "bg-black text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
           }`}
         >
           {o.label}
@@ -1553,7 +1542,6 @@ export function Studio3DUtility() {
   const [matNames, setMatNames] = useState<string[]>([]);
   const [labelMatIds, setLabelMatIds] = useState<number[]>([]);
   const [capMatIds, setCapMatIds] = useState<number[]>([]);
-  const [partNames, setPartNames] = useState<string[]>([]);
   const [plainInfo, setPlainInfo] = useState<PlainInfo | null>(null);
 
   // nhập GLB mới (chỉ admin)
@@ -1836,7 +1824,6 @@ export function Studio3DUtility() {
         setMatNames(store.mats.map((m) => (m.name ?? "").trim() || "Vật liệu"));
         setLabelMatIds([...labelIdsRef.current]);
         setCapMatIds([...capIdsRef.current]);
-        setPartNames(partLabelsOf(store));
         refreshPlain(activeMatRef.current);
 
         // giữ nguyên nền / độ sáng / tự xoay đã chọn, và nhãn người dùng đã tải
@@ -2028,11 +2015,15 @@ export function Studio3DUtility() {
   };
 
   useEffect(() => {
-    if (phase !== "ready" || activeMat !== null || partNames.length === 0) return;
-    activeMatRef.current = 0;
-    setActiveMat(0);
-    refreshPlain(0);
-  }, [phase, activeMat, partNames, refreshPlain]);
+    const first = outline[0];
+    if (phase !== "ready" || !first || selKey !== null) return;
+    const id = first.matIds[0] ?? null;
+    activeMatRef.current = id;
+    setSelKey(first.key);
+    setSelMatIds(first.matIds);
+    setActiveMat(id);
+    refreshPlain(id);
+  }, [phase, outline, selKey, refreshPlain]);
 
   const selectNode = (node: OutlineNode) => {
     setSelKey(node.key);
@@ -2069,7 +2060,6 @@ export function Studio3DUtility() {
       if (a.capMesh === old) a.capMesh = name;
     }
     setOutline(buildOutline(v.root, store));
-    setPartNames(partLabelsOf(store));
     setMatNames(store.mats.map((m) => (m.name ?? "").trim() || "Vật liệu"));
     syncAdminInfo();
     say(`Đã đổi tên thành "${name}".`);
@@ -2953,7 +2943,9 @@ export function Studio3DUtility() {
   const iconBtn =
     "grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40";
 
-  const selId = partNames.length ? Math.min(Math.max(activeMat ?? 0, 0), partNames.length - 1) : null;
+  const selNode = outline.find((n) => selKey !== null && (n.key === selKey || selKey.startsWith(`${n.key}/`))) ?? outline.find((n) => activeMat !== null && n.matIds.includes(activeMat)) ?? outline[0] ?? null;
+  const selId = selNode ? (activeMat !== null && selNode.matIds.includes(activeMat) ? activeMat : (selNode.matIds[0] ?? null)) : null;
+  const sharedWith = selNode && selId !== null ? outline.filter((n) => n !== selNode && n.matIds.includes(selId)).map((n) => prettyName(n.name)) : [];
   const selTune = selId !== null ? (tunes.find((t) => t.id === selId) ?? null) : null;
   const selPlain = selId !== null && plainInfo?.id === selId ? plainInfo : null;
   const selIsLabel = selId !== null && labelMatIds.includes(selId);
@@ -2961,7 +2953,7 @@ export function Studio3DUtility() {
   const selIsWater = selTune?.kind === "water";
   const libCat: PresetCategory = selIsWater ? "water" : selIsCap ? "cap" : presetCat === "glass" ? "glass" : "plastic";
   const libCats: PresetCategory[] = selIsWater ? ["water"] : selIsCap ? ["cap"] : ["plastic", "glass"];
-  const partItems = partNames.map((label, id) => ({ id, label }));
+  const partItems = outline.map((n) => ({ key: n.key, label: prettyName(n.name) }));
   const plainKeys = ["roughness", "metalness", "clearcoat", "opacity"];
 
   const presetsBlock = (
@@ -3005,10 +2997,29 @@ export function Studio3DUtility() {
       ) : (
         <>
           <div className="max-h-32 shrink-0 overflow-y-auto px-2.5 pt-2 [scrollbar-width:thin]">
-            <BPartList label="Vật thể" value={selId} items={partItems} onChange={chooseMat} />
+            <BPartList
+              label="Vật thể"
+              value={selNode?.key ?? null}
+              items={partItems}
+              onChange={(key) => {
+                const node = outline.find((n) => n.key === key);
+                if (!node) return;
+                setSelKey(node.key);
+                setSelMatIds(node.matIds);
+                chooseMat(activeMat !== null && node.matIds.includes(activeMat) ? activeMat : (node.matIds[0] ?? null));
+              }}
+            />
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto p-2.5 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
+            {selNode && selNode.matIds.length > 1 && (
+              <BPanel title="Materials">
+                <BSeg label="Vật liệu" value={selId ?? -1} options={selNode.matIds.map((id) => ({ value: id, label: matNames[id] ?? `#${id + 1}`, title: matNames[id] }))} onChange={chooseMat} />
+              </BPanel>
+            )}
+            {sharedWith.length > 0 && (
+              <p className="mb-2 rounded-[5px] bg-slate-100 px-2 py-1.5 text-[11px] leading-4 text-slate-500">Vật liệu này dùng chung với: {sharedWith.join(", ")}. Chỉnh ở đây sẽ đổi cả các vật thể đó.</p>
+            )}
             {selTune && selIsWater && (
               <>
                 <BPanel title="Color">
