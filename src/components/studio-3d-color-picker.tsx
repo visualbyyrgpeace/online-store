@@ -301,7 +301,7 @@ export function BlenderColorPanel({
         const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
         const h = ((((270 - ang) / 360) % 1) + 1) % 1;
         const rgb = hsvToRgb(h, Math.min(1, dist), 1);
-        const enc = space === "linear" ? rgb.map(linearToSrgb) : rgb;
+        const enc: Vec3 = space === "linear" ? [linearToSrgb(rgb[0]), linearToSrgb(rgb[1]), linearToSrgb(rgb[2])] : rgb;
         img.data[i] = Math.round(clamp01(enc[0]) * 255);
         img.data[i + 1] = Math.round(clamp01(enc[1]) * 255);
         img.data[i + 2] = Math.round(clamp01(enc[2]) * 255);
