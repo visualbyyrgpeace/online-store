@@ -36,7 +36,7 @@ export type FieldDef = {
 const range = (k: string, label: string, group: string, min: number, max: number, step: number, when?: FieldDef["when"]): FieldDef => ({
   k, label, group, type: "range", min, max, step, when,
 });
-const color = (k: string, label: string, group: string, auto = false): FieldDef => ({ k, label, group, type: "color", auto });
+const color = (k: string, label: string, group: string, auto = false, when?: FieldDef["when"]): FieldDef => ({ k, label, group, type: "color", auto, when });
 const check = (k: string, label: string, group: string): FieldDef => ({ k, label, group, type: "check" });
 const trans = (p: TuneParams) => Number(p.transmission) > 0;
 
@@ -74,10 +74,10 @@ export const TUNE_FIELDS: Record<TuneKind, FieldDef[]> = {
     range("light", "Độ sáng của màu", "Màu cơ bản", 0.3, 1.7, 0.01),
     range("tint", "Phủ màu lớp mặt", "Màu cơ bản", 0, 1, 0.01, (p) => p.exact !== true),
     range("absorb", "Độ đậm màu theo độ dày", "Màu chỗ dày", 0, 1, 0.01),
-    color("deepColor", "Màu chỗ dày (đáy, giữa chai)", "Màu chỗ dày", true),
-    range("deepSat", "Đậm và rực hơn ở chỗ dày", "Màu chỗ dày", 0, 1, 0.01),
+    color("deepColor", "Màu chỗ dày (đáy, giữa chai)", "Màu chỗ dày", true, (p) => p.exact !== true),
+    range("deepSat", "Đậm và rực hơn ở chỗ dày", "Màu chỗ dày", 0, 1, 0.01, (p) => p.exact !== true),
     range("turbidity", "Độ đục (tán xạ bên trong)", "Độ đục và chiều sâu", 0, 1, 0.01),
-    color("scatterColor", "Màu ánh sáng tán xạ (nước đục)", "Độ đục và chiều sâu", true),
+    color("scatterColor", "Màu ánh sáng tán xạ (nước đục)", "Độ đục và chiều sâu", true, (p) => p.exact !== true),
     range("chord", "Độ sâu theo đường đi thật (đáy, giữa đục hơn mép)", "Độ đục và chiều sâu", 0, 1, 0.01),
     range("thickness", "Độ dày (x đường kính)", "Khúc xạ", 0, 1.5, 0.01),
     range("ior", "IOR (nước = 1.333)", "Khúc xạ", 1, 1.6, 0.002),
@@ -481,7 +481,7 @@ export function applyTune(e: TuneEntry) {
     if (tb > 0) {
       if (exact) {
         // nước đục: phần tán xạ hiện đúng màu chọn (chia cho độ sáng ánh sáng), phần còn lại xuyên qua cũng ra màu chọn
-        const target: RGB = scatterHex ? hexToLin(scatterHex) : [Math.min(1, base[0] / EXACT_DIFFUSE_LIGHT), Math.min(1, base[1] / EXACT_DIFFUSE_LIGHT), Math.min(1, base[2] / EXACT_DIFFUSE_LIGHT)];
+        const target: RGB = [Math.min(1, base[0] / EXACT_DIFFUSE_LIGHT), Math.min(1, base[1] / EXACT_DIFFUSE_LIGHT), Math.min(1, base[2] / EXACT_DIFFUSE_LIGHT)];
         c = lerp3([1, 1, 1], target, Math.min(1, tb * 1.6));
       } else {
         const target = scatterHex ? hexToLin(scatterHex) : deepenRGB(base, deepSat * 0.5);
@@ -500,7 +500,8 @@ export function applyTune(e: TuneEntry) {
       const bend = Math.max(0.02, num(p, "bend", 1));
       m.thickness = num(p, "thickness") * u * bend;
       // màu chỗ dày: tự động từ màu cơ bản, hoặc màu riêng (nước ngoài đời mỏng thì nhạt, dày thì đậm và đổi tông)
-      const deep = deepenRGB(deepHex ? hexToLin(deepHex) : base, deepSat);
+      // chế độ "Màu chuẩn" chỉ dùng màu đã chọn: bỏ qua màu chỗ dày / độ đậm / màu tán xạ còn sót lại từ mẫu cũ
+      const deep = exact ? base : deepenRGB(deepHex ? hexToLin(deepHex) : base, deepSat);
       if (exact) {
         // Beer-Lambert: màu thấy = attenuationColor^(đường đi / khoảng hấp thụ).
         // Đặt khoảng hấp thụ = đường đi thật => mũ 1 => màu thấy đúng bằng màu chọn.
