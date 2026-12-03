@@ -84,6 +84,8 @@ export type Viewer = {
     matrixWorld: Mtx;
     projectionMatrixInverse: Mtx;
     aspect: number;
+    /** Góc nhìn dọc (độ) của camera phối cảnh. */
+    fov?: number;
     updateProjectionMatrix(): void;
     setViewOffset?(fullW: number, fullH: number, x: number, y: number, w: number, h: number): void;
     clearViewOffset?(): void;

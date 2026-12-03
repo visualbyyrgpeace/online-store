@@ -90,6 +90,7 @@ import { STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
 import { GlbError, bakeMaterials, convertKinds, guessKinds, makeZip, packGlb, parseGlb, prepareImport, type GltfJson, type LiveMat, type MatKind, type ZipFile } from "@/lib/studio-3d-glb";
 import { PresetLibrary } from "@/components/studio-3d-presets";
 import { AxisGizmo, type AxisDir } from "@/components/studio-3d-gizmo";
+import { LensRuler } from "@/components/studio-3d-lens-ruler";
 import { useAuth } from "@/hooks/use-auth";
 import { cleanUvSvg } from "@/lib/studio-uv-svg";
 import {
@@ -2750,7 +2751,7 @@ export function Studio3DUtility() {
       app: "material-studio",
       version: 2,
       scene: a.cfg.scene ?? { env: "hdri", envGain: 1, exposure: 1, tone: "Neutral", bgMode: "color", bg: "#ffffff", backdrop: "none", autoRotate: false, wire: false, hdriBg: false },
-      camera: { position: pose.pos, target: pose.target, fov: typeof prevCam.fov === "number" ? prevCam.fov : 30 },
+      camera: { position: pose.pos, target: pose.target, fov: typeof v.camera.fov === "number" ? v.camera.fov : typeof prevCam.fov === "number" ? prevCam.fov : 30 },
       materials: configMaterials(entries),
     };
   };
@@ -3306,6 +3307,13 @@ export function Studio3DUtility() {
           </div>
         )}
 
+        {/* ===== Thước tiêu cự (kiểu vòng xoay ống kính), giữa phía dưới khung 3D ===== */}
+        {ready && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-20">
+            <LensRuler getViewer={getViewer} />
+          </div>
+        )}
+
         {/* ===== Thanh dọc bên trái: góc nhìn · tự xoay · đặt lại góc nhìn ===== */}
         <div
           role="toolbar"
@@ -3383,7 +3391,7 @@ export function Studio3DUtility() {
         )}
 
         {ready && hoverLabel && (
-          <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-slate-900/95 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg">
+          <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-slate-900/95 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg">
             Nhãn · bấm để thay
           </div>
         )}
