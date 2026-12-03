@@ -11,6 +11,8 @@ import {
   collectParts,
   densityFactor,
   disposeModel,
+  applyShading,
+  DEFAULT_SHADE,
   exportFileName,
   findPartIds,
   flyTo,
@@ -36,6 +38,7 @@ import {
   type ImageAdjust,
   type OutlineNode,
   type PartStore,
+  type ShadeState,
   type ViewName,
   type Viewer,
   type WaterParams,
@@ -1656,6 +1659,8 @@ export function Studio3DUtility() {
   const [exposure, setExposure] = useState(1);
   const [autoRotate, setAutoRotate] = useState(false);
   const [lite, setLite] = useState(false);
+  const [shade, setShade] = useState<ShadeState>(DEFAULT_SHADE);
+  const shadeRef = useRef<ShadeState>(DEFAULT_SHADE);
   const [tab, setTab] = useState<TabId>("model");
   const [showGrid, setShowGrid] = useState(true);
   const [showAxes, setShowAxes] = useState(true);
@@ -1959,6 +1964,7 @@ export function Studio3DUtility() {
         v.renderer.toneMappingExposure = s.exposure;
         v.controls.autoRotate = s.autoRotate;
         if (s.lite) v.setQuality?.("light");
+        if (shadeRef.current.smooth) applyShading(v.root, shadeRef.current);
         lightBaseRef.current = {
           gain: typeof sceneCfg.envGain === "number" ? sceneCfg.envGain : 1,
           rotate: 0,
@@ -2604,6 +2610,14 @@ export function Studio3DUtility() {
     stopFlyRef.current = flyTo(v, { pos: [t.x + (dir[0] / len) * d, t.y + (dir[1] / len) * d, t.z + ((dir[2] + dz) / len) * d], target: [t.x, t.y, t.z] });
   }, []);
   const getViewer = useCallback(() => viewerRef.current, []);
+
+  const changeShade = (patch: Partial<ShadeState>) => {
+    const next = { ...shadeRef.current, ...patch };
+    shadeRef.current = next;
+    setShade(next);
+    const v = viewerRef.current;
+    if (v) applyShading(v.root, next);
+  };
 
   const changeLite = (on: boolean) => {
     setLite(on);
@@ -3479,6 +3493,21 @@ export function Studio3DUtility() {
                   );
                 })}
               </ul>
+            </BPanel>
+          )}
+
+          {ready && cur === "model" && (
+            <BPanel title="Shade">
+              <BCheck label="Shade Smooth" checked={shade.smooth} onChange={(on) => changeShade({ smooth: on })} />
+              <BSlider
+                label="Auto Smooth"
+                value={shade.angle}
+                min={10}
+                max={180}
+                step={1}
+                display={shade.angle >= 180 ? "Tắt (180°)" : `${shade.angle}°`}
+                onChange={(a) => changeShade({ angle: a })}
+              />
             </BPanel>
           )}
 

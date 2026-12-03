@@ -57,7 +57,10 @@ export type Obj = {
   material?: Mat | Mat[];
   geometry?: {
     dispose(): void;
-    attributes?: { position?: { array: ArrayLike<number>; itemSize: number; count: number } };
+    attributes?: {
+      position?: { array: ArrayLike<number>; itemSize: number; count: number };
+      normal?: { array: ArrayLike<number>; itemSize: number; count: number; needsUpdate: boolean; isInterleavedBufferAttribute?: boolean };
+    };
     index?: { array: ArrayLike<number>; count: number } | null;
   };
   matrixWorld?: Mtx;
@@ -953,6 +956,141 @@ export function exportFileName(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
   return `san-pham-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.png`;
+}
+
+/* ---------- Shade Smooth (làm mượt đổ bóng, giống Blender) ---------- */
+
+export type ShadeState = { smooth: boolean; /** Góc Auto Smooth (độ). 180 = mượt hoàn toàn; nhỏ hơn thì giữ lại các cạnh sắc. */ angle: number };
+export const DEFAULT_SHADE: ShadeState = { smooth: false, angle: 180 };
+
+/** Normal gốc của từng hình khối, để bấm tắt là trả về đúng như tệp GLB. */
+const originalNormals = new WeakMap<object, Float32Array>();
+
+/**
+ * Tính lại normal cho mọi mesh trong mô hình mà không đổi hình khối hay UV.
+ * Các đỉnh trùng vị trí (do đường cắt UV, hoặc mô hình vốn đổ bóng phẳng) được gộp lại khi tính,
+ * nên đường nối và các mặt phẳng nhìn thấy được sẽ mượt liền. Normal của mỗi mặt được cộng theo góc
+ * tại đỉnh, và chỉ cộng những mặt lệch nhau không quá `angle` độ (Auto Smooth).
+ */
+export function applyShading(root: Obj, shade: ShadeState) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry;
+    const pos = g?.attributes?.position;
+    const nor = g?.attributes?.normal;
+    if (!g || !pos || !nor) return;
+    if (nor.isInterleavedBufferAttribute || pos.itemSize < 3 || nor.itemSize !== 3) return;
+    const pa = pos.array;
+    const na = nor.array;
+    if (!(na instanceof Float32Array) || !(pa instanceof Float32Array)) return;
+
+    let backup = originalNormals.get(g);
+    if (!backup) {
+      backup = new Float32Array(na);
+      originalNormals.set(g, backup);
+    }
+    if (!shade.smooth) {
+      na.set(backup);
+      nor.needsUpdate = true;
+      return;
+    }
+
+    const ps = pos.itemSize;
+    const vCount = pos.count;
+    const idx = g.index?.array;
+    const triCount = idx ? Math.floor(idx.length / 3) : Math.floor(vCount / 3);
+    const corner = (t: number, k: number) => (idx ? idx[t * 3 + k] : t * 3 + k);
+
+    // 1) pháp tuyến đơn vị từng mặt + góc tại từng đỉnh của mặt
+    const fn = new Float32Array(triCount * 3);
+    const ang = new Float32Array(triCount * 3);
+    const ok = new Uint8Array(triCount);
+    for (let t = 0; t < triCount; t++) {
+      const i0 = corner(t, 0);
+      const i1 = corner(t, 1);
+      const i2 = corner(t, 2);
+      const ax = pa[i0 * ps], ay = pa[i0 * ps + 1], az = pa[i0 * ps + 2];
+      const bx = pa[i1 * ps] - ax, by = pa[i1 * ps + 1] - ay, bz = pa[i1 * ps + 2] - az;
+      const cx = pa[i2 * ps] - ax, cy = pa[i2 * ps + 1] - ay, cz = pa[i2 * ps + 2] - az;
+      const nx = by * cz - bz * cy;
+      const ny = bz * cx - bx * cz;
+      const nz = bx * cy - by * cx;
+      const len = Math.hypot(nx, ny, nz);
+      if (len < 1e-12) continue; // mặt suy biến
+      ok[t] = 1;
+      fn[t * 3] = nx / len;
+      fn[t * 3 + 1] = ny / len;
+      fn[t * 3 + 2] = nz / len;
+      const angleAt = (ux: number, uy: number, uz: number, vx: number, vy: number, vz: number) => {
+        const d = (ux * vx + uy * vy + uz * vz) / ((Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz)) || 1);
+        return Math.acos(Math.max(-1, Math.min(1, d)));
+      };
+      const dx = pa[i2 * ps] - pa[i1 * ps], dy = pa[i2 * ps + 1] - pa[i1 * ps + 1], dz = pa[i2 * ps + 2] - pa[i1 * ps + 2];
+      ang[t * 3] = angleAt(bx, by, bz, cx, cy, cz);
+      ang[t * 3 + 1] = angleAt(-bx, -by, -bz, dx, dy, dz);
+      ang[t * 3 + 2] = angleAt(-cx, -cy, -cz, -dx, -dy, -dz);
+    }
+
+    // 2) gộp đỉnh theo vị trí: mỗi nhóm giữ danh sách (mặt, góc tại đỉnh)
+    const Q = 1e4;
+    const groupOf = new Int32Array(vCount).fill(-1);
+    const keyToGroup = new Map<string, number>();
+    const groupTris: number[][] = [];
+    const groupAng: number[][] = [];
+    const refTri = new Int32Array(vCount).fill(-1); // mặt đầu tiên dùng đỉnh này, làm mốc so góc
+    for (let t = 0; t < triCount; t++) {
+      if (!ok[t]) continue;
+      for (let k = 0; k < 3; k++) {
+        const v = corner(t, k);
+        if (refTri[v] < 0) refTri[v] = t;
+        let gi = groupOf[v];
+        if (gi < 0) {
+          const key = `${Math.round(pa[v * ps] * Q)},${Math.round(pa[v * ps + 1] * Q)},${Math.round(pa[v * ps + 2] * Q)}`;
+          const found = keyToGroup.get(key);
+          if (found === undefined) {
+            gi = groupTris.length;
+            keyToGroup.set(key, gi);
+            groupTris.push([]);
+            groupAng.push([]);
+          } else gi = found;
+          groupOf[v] = gi;
+        }
+        groupTris[gi].push(t);
+        groupAng[gi].push(ang[t * 3 + k]);
+      }
+    }
+
+    // 3) normal mới của từng đỉnh
+    const cosT = Math.cos((Math.max(1, Math.min(180, shade.angle)) * Math.PI) / 180) - 1e-6;
+    for (let v = 0; v < vCount; v++) {
+      const gi = groupOf[v];
+      const ref = refTri[v];
+      if (gi < 0 || ref < 0) continue; // đỉnh không thuộc mặt nào: giữ nguyên
+      const rx = fn[ref * 3], ry = fn[ref * 3 + 1], rz = fn[ref * 3 + 2];
+      const ts = groupTris[gi];
+      const as = groupAng[gi];
+      let sx = 0, sy = 0, sz = 0;
+      for (let j = 0; j < ts.length; j++) {
+        const t = ts[j];
+        const x = fn[t * 3], y = fn[t * 3 + 1], z = fn[t * 3 + 2];
+        if (x * rx + y * ry + z * rz < cosT) continue;
+        sx += x * as[j];
+        sy += y * as[j];
+        sz += z * as[j];
+      }
+      const len = Math.hypot(sx, sy, sz);
+      if (len < 1e-9) {
+        na[v * 3] = rx;
+        na[v * 3 + 1] = ry;
+        na[v * 3 + 2] = rz;
+      } else {
+        na[v * 3] = sx / len;
+        na[v * 3 + 1] = sy / len;
+        na[v * 3 + 2] = sz / len;
+      }
+    }
+    nor.needsUpdate = true;
+  });
 }
 
 /* ---------- dọn dẹp ---------- */
