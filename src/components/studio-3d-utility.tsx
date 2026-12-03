@@ -1162,7 +1162,7 @@ function MaterialInspector({
   adminKind?: { value: MatKind; onChange: (k: MatKind) => void };
 }) {
   if (!hasSelection || activeId === null) {
-    return <p className="rounded-lg border border-dashed border-slate-300 px-3 py-5 text-center text-[12px] leading-5 text-slate-500">Chọn một thành phần trong Layer ở trên để chỉnh vật liệu.</p>;
+    return <p className="rounded-lg border border-dashed border-slate-300 px-3 py-5 text-center text-[12px] leading-5 text-slate-500">Chọn một thành phần trong Object ở trên để chỉnh vật liệu.</p>;
   }
   return (
     <>
@@ -1234,6 +1234,7 @@ function Outliner({
   hidden,
   onSelect,
   onToggle,
+  onRename,
 }: {
   title: string;
   nodes: OutlineNode[];
@@ -1242,8 +1243,23 @@ function Outliner({
   hidden: Set<string>;
   onSelect: (n: OutlineNode) => void;
   onToggle: (n: OutlineNode) => void;
+  /** Có thì cho đổi tên: bấm vào tên đang chọn (hoặc nhấp đúp). Chỉ admin đang mở GLB mới có. */
+  onRename?: (n: OutlineNode, name: string) => void;
 }) {
   const [panelOpen, setPanelOpen] = useState(true);
+  const [edit, setEdit] = useState<{ key: string; draft: string } | null>(null);
+  const cancelled = useRef(false);
+  const startEdit = (n: OutlineNode) => {
+    if (!onRename) return;
+    cancelled.current = false;
+    setEdit({ key: n.key, draft: n.name });
+  };
+  const commitEdit = (n: OutlineNode) => {
+    if (cancelled.current || !edit || edit.key !== n.key) return;
+    const v = edit.draft.trim();
+    setEdit(null);
+    if (v && v !== n.name) onRename?.(n, v);
+  };
   const [open, setOpen] = useState<Record<string, boolean>>({});
   // mặc định: gốc mở sẵn (thấy các thành phần), các cấp sâu hơn thu gọn
   const isOpen = (key: string, depth: number) => open[key] ?? depth < 1;
@@ -1274,16 +1290,46 @@ function Outliner({
           ) : (
             <span className="w-5 shrink-0" aria-hidden="true" />
           )}
-          <button
-            type="button"
-            aria-pressed={on}
-            title={n.name}
-            onClick={() => onSelect(n)}
-            className={`flex h-6 min-w-0 flex-1 items-center gap-1.5 text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60 ${faded ? "opacity-45" : ""}`}
-          >
-            <OutlineIcon kind={n.kind} />
-            <span className="min-w-0 truncate">{n.kind === "material" ? n.name : prettyName(n.name)}</span>
-          </button>
+          {edit?.key === n.key ? (
+            <div className="flex h-6 min-w-0 flex-1 items-center gap-1.5">
+              <OutlineIcon kind={n.kind} />
+              <input
+                aria-label="Tên mới"
+                value={edit.draft}
+                maxLength={60}
+                ref={(el) => {
+                  if (el && el.dataset.f !== "1") {
+                    el.dataset.f = "1";
+                    el.focus();
+                    el.select();
+                  }
+                }}
+                onChange={(e) => setEdit({ key: n.key, draft: e.target.value })}
+                onBlur={() => commitEdit(n)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Enter") commitEdit(n);
+                  else if (e.key === "Escape") {
+                    cancelled.current = true;
+                    setEdit(null);
+                  }
+                }}
+                className="h-5 min-w-0 flex-1 rounded border border-sky-500 bg-white px-1 text-[12px] text-slate-950 outline-none"
+              />
+            </div>
+          ) : (
+            <button
+              type="button"
+              aria-pressed={on}
+              title={onRename ? `${n.name} (bấm lần nữa hoặc nhấp đúp để đổi tên)` : n.name}
+              onClick={() => (on && onRename ? startEdit(n) : onSelect(n))}
+              onDoubleClick={() => startEdit(n)}
+              className={`flex h-6 min-w-0 flex-1 items-center gap-1.5 text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60 ${faded ? "opacity-45" : ""}`}
+            >
+              <OutlineIcon kind={n.kind} />
+              <span className="min-w-0 truncate">{n.kind === "material" ? n.name : prettyName(n.name)}</span>
+            </button>
+          )}
           {n.obj && (
             <button type="button" aria-label={off ? "Hiện thành phần" : "Ẩn thành phần"} aria-pressed={!off} title={off ? "Hiện" : "Ẩn"} onClick={() => onToggle(n)} className="grid h-6 w-6 shrink-0 place-items-center opacity-70 hover:opacity-100">
               <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1318,10 +1364,10 @@ function Outliner({
         className="flex h-8 w-full items-center gap-1.5 px-2.5 text-[12px] font-semibold text-slate-900 hover:bg-slate-50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60"
       >
         <span className="text-slate-400">{chevron(panelOpen)}</span>
-        Layer
+        Object
       </button>
       {panelOpen && (
-        <ul aria-label="Layer" className="max-h-28 overflow-y-auto px-2 pb-2 lg:max-h-60 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
+        <ul aria-label="Object" className="max-h-28 overflow-y-auto px-2 pb-2 lg:max-h-60 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
           <li>
             <button
               type="button"
@@ -1934,6 +1980,38 @@ export function Studio3DUtility() {
     setTab("material");
     const cur = activeMatRef.current;
     chooseMat(cur !== null && node.matIds.includes(cur) ? cur : (node.matIds[0] ?? null));
+  };
+
+  /** Đổi tên vật thể (admin): đổi ngay trong khung 3D và ghi vào tệp GLB đang chỉnh nên xuất gói là có tên mới. */
+  const renameNode = (node: OutlineNode, raw: string) => {
+    const a = adminRef.current;
+    const v = viewerRef.current;
+    const store = storeRef.current;
+    if (!a || !v || !store || adminModelRef.current?.id !== modelId) return;
+    const name = sanitizeNodeName(raw).trim().slice(0, 60);
+    if (!name || name === node.name) return;
+    if (node.kind === "material") {
+      const m = store.mats[node.matIds[0] ?? -1];
+      if (!m) return;
+      m.name = name;
+      const ix = m.userData.rvIndex;
+      const mats = a.json.materials as { name?: string }[] | undefined;
+      if (typeof ix === "number" && mats?.[ix]) mats[ix].name = name;
+    } else {
+      const old = node.name;
+      v.root.traverse((o) => {
+        if (o.name === old) o.name = name;
+      });
+      for (const list of [a.json.nodes, a.json.meshes] as ({ name?: string }[] | undefined)[]) {
+        for (const e of list ?? []) if (typeof e.name === "string" && sanitizeNodeName(e.name) === old) e.name = name;
+      }
+      if (a.labelMesh === old) a.labelMesh = name;
+      if (a.capMesh === old) a.capMesh = name;
+    }
+    setOutline(buildOutline(v.root, store));
+    setMatNames(store.mats.map((m) => (m.name ?? "").trim() || "Vật liệu"));
+    syncAdminInfo();
+    say(`Đã đổi tên thành "${name}".`);
   };
 
   const toggleHidden = (node: OutlineNode) => {
@@ -2646,7 +2724,7 @@ export function Studio3DUtility() {
       syncAdminInfo();
       setTab("model");
       const found = Object.values(guessed).length;
-      say(found ? "Đã mở GLB và tự đoán loại vật liệu (thân là nhựa, nước là nước). Chọn phần trong Layer để đổi lại hoặc chỉnh." : "Đã mở GLB. Chọn từng phần trong Layer, đặt \"Loại (xuất)\" ở tab Vật liệu để có bảng Nhựa / Kính / Nước.");
+      say(found ? "Đã mở GLB và tự đoán loại vật liệu (thân là nhựa, nước là nước). Chọn phần trong Object để đổi lại hoặc chỉnh." : "Đã mở GLB. Chọn từng phần trong Object, đặt \"Loại (xuất)\" ở tab Vật liệu để có bảng Nhựa / Kính / Nước.");
     } catch (e) {
       console.error(e);
       say(e instanceof GlbError ? e.message : "Không mở được tệp GLB này.");
@@ -3178,7 +3256,7 @@ export function Studio3DUtility() {
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {ready && cur !== "library" && (
-            <Outliner title={active?.name ?? "Chai"} nodes={outline} selKey={selKey} activeMat={activeMat} hidden={hidden} onSelect={selectNode} onToggle={toggleHidden} />
+            <Outliner title={active?.name ?? "Chai"} nodes={outline} selKey={selKey} activeMat={activeMat} hidden={hidden} onSelect={selectNode} onToggle={toggleHidden} onRename={studioAdmin && adminLoaded ? renameNode : undefined} />
           )}
           <div className="min-h-0 flex-1 overflow-y-auto p-2.5 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
           {cur !== "library" && (
@@ -3239,7 +3317,7 @@ export function Studio3DUtility() {
                   if (list.length) void importAdmin(list);
                 }}
               />
-              <p className="text-[11px] leading-4 text-slate-500">Mở tệp .glb thô, đặt loại vật liệu cho từng phần ở Layer, chỉnh xong thì xuất gói để đưa lên web. Chọn kèm config.json (nếu có) để mở lại gói đã xuất.</p>
+              <p className="text-[11px] leading-4 text-slate-500">Mở tệp .glb thô, đặt loại vật liệu cho từng phần ở Object, chỉnh xong thì xuất gói để đưa lên web. Chọn kèm config.json (nếu có) để mở lại gói đã xuất.</p>
               <button type="button" disabled={adminBusy || phase === "loading"} onClick={() => adminFileInput.current?.click()} className={B_BTN}>
                 {adminInfo ? "Nhập tệp GLB khác" : "Chọn tệp .glb"}
               </button>
@@ -3342,7 +3420,7 @@ export function Studio3DUtility() {
                         </div>
                       </BRow>
                       <p className="text-[11px] leading-4 text-slate-500">Khung UV (SVG) sẽ nằm trong gói zip (uv.svg) và hiện đè lên khung Căn nhãn cho mọi người dùng chai này.</p>
-                      <p className="text-[11px] leading-4 text-slate-500">Muốn có bảng Thân (Body) hoặc Nước (Water): chọn phần đó trong Layer, mở tab Vật liệu rồi đặt &quot;Loại (xuất)&quot; thành Nhựa / Kính / Nước.</p>
+                      <p className="text-[11px] leading-4 text-slate-500">Muốn có bảng Thân (Body) hoặc Nước (Water): chọn phần đó trong Object, mở tab Vật liệu rồi đặt &quot;Loại (xuất)&quot; thành Nhựa / Kính / Nước.</p>
                       {adminInfo.sizeMb > 25 && <p className="text-[11px] leading-4 text-slate-500">Tệp nặng hơn 25 MB: web sẽ tải chậm. Nên giảm kích thước ảnh nhúng hoặc số mặt.</p>}
                       <button type="button" disabled={adminBusy || phase === "loading"} onClick={() => void exportAdmin()} className="inline-flex h-7 w-full items-center justify-center rounded-[5px] bg-black px-2 text-[12px] font-medium text-white transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-40">
                         {adminBusy ? "Đang xử lý..." : "Xuất gói chai (.zip)"}
