@@ -779,6 +779,17 @@ function BColorPick({ value, onChange, label }: { value: string; onChange: (hex:
   );
 }
 
+/** Tên hiển thị cho mỗi vật liệu: lấy theo tên vật thể (mesh) đang dùng nó; trùng tên thì thêm tên vật liệu để phân biệt. */
+function partLabelsOf(store: PartStore): string[] {
+  const raw = store.mats.map((m) => {
+    const e = store.meshes.find((x) => x.mat === m);
+    return prettyName(e?.chain[0] ?? (m.name ?? "").trim()) || "Vật liệu";
+  });
+  const count = new Map<string, number>();
+  for (const n of raw) count.set(n, (count.get(n) ?? 0) + 1);
+  return raw.map((n, i) => ((count.get(n) ?? 0) > 1 ? `${n} · ${(store.mats[i]?.name ?? "").trim() || i + 1}` : n));
+}
+
 /** Ô màu duy nhất (bấm để mở bảng chọn màu), cùng kiểu với ô Base Color ở cột phải. */
 function BColorBox({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
   return (
@@ -791,18 +802,19 @@ function BColorBox({ label, value, onChange }: { label: string; value: string; o
   );
 }
 
-/** Dãy tab ngang chiếm hết chiều rộng (Water / Body / Cap / Label). */
-function BTabs<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+/** Danh sách vật thể của file đang mở: bao nhiêu vật thể thì bấy nhiêu nút, tự xuống dòng. */
+function BPartList({ label, value, items, onChange }: { label: string; value: number | null; items: { id: number; label: string }[]; onChange: (id: number) => void }) {
   return (
-    <div role="tablist" aria-label={label} className="flex gap-px">
-      {options.map((o) => (
+    <div role="tablist" aria-label={label} className="flex flex-wrap gap-1">
+      {items.map((o) => (
         <button
           key={o.id}
           type="button"
           role="tab"
           aria-selected={value === o.id}
+          title={o.label}
           onClick={() => onChange(o.id)}
-          className={`h-6 min-w-0 flex-1 truncate px-1.5 text-[11.5px] transition first:rounded-l-[5px] last:rounded-r-[5px] focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60 ${
+          className={`h-6 max-w-full truncate rounded-[5px] px-2 text-[11.5px] transition focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60 ${
             value === o.id ? "bg-black text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
           }`}
         >
@@ -1531,7 +1543,6 @@ export function Studio3DUtility() {
   const [showGrid, setShowGrid] = useState(true);
   const [showAxes, setShowAxes] = useState(true);
   const showGridRef = useRef(true);
-  const [matTab, setMatTab] = useState<"water" | "body" | "cap" | "label">("water");
 
   // Layer (cây thành phần kiểu Blender) và vật liệu đang chỉnh
   const [outline, setOutline] = useState<OutlineNode[]>([]);
@@ -1541,6 +1552,8 @@ export function Studio3DUtility() {
   const [activeMat, setActiveMat] = useState<number | null>(null);
   const [matNames, setMatNames] = useState<string[]>([]);
   const [labelMatIds, setLabelMatIds] = useState<number[]>([]);
+  const [capMatIds, setCapMatIds] = useState<number[]>([]);
+  const [partNames, setPartNames] = useState<string[]>([]);
   const [plainInfo, setPlainInfo] = useState<PlainInfo | null>(null);
 
   // nhập GLB mới (chỉ admin)
@@ -1822,6 +1835,8 @@ export function Studio3DUtility() {
         setHidden(new Set());
         setMatNames(store.mats.map((m) => (m.name ?? "").trim() || "Vật liệu"));
         setLabelMatIds([...labelIdsRef.current]);
+        setCapMatIds([...capIdsRef.current]);
+        setPartNames(partLabelsOf(store));
         refreshPlain(activeMatRef.current);
 
         // giữ nguyên nền / độ sáng / tự xoay đã chọn, và nhãn người dùng đã tải
@@ -2012,6 +2027,13 @@ export function Studio3DUtility() {
     refreshPlain(id);
   };
 
+  useEffect(() => {
+    if (phase !== "ready" || activeMat !== null || partNames.length === 0) return;
+    activeMatRef.current = 0;
+    setActiveMat(0);
+    refreshPlain(0);
+  }, [phase, activeMat, partNames, refreshPlain]);
+
   const selectNode = (node: OutlineNode) => {
     setSelKey(node.key);
     setSelMatIds(node.matIds);
@@ -2047,6 +2069,7 @@ export function Studio3DUtility() {
       if (a.capMesh === old) a.capMesh = name;
     }
     setOutline(buildOutline(v.root, store));
+    setPartNames(partLabelsOf(store));
     setMatNames(store.mats.map((m) => (m.name ?? "").trim() || "Vật liệu"));
     syncAdminInfo();
     say(`Đã đổi tên thành "${name}".`);
@@ -2393,7 +2416,7 @@ export function Studio3DUtility() {
       if (old && old.url !== pending.url) URL.revokeObjectURL(old.url);
       labelSession.current = { canvas: pending.canvas, url: pending.url, name: pending.name, placement, bg: frameBg };
       say("Đã thay nhãn chai.");
-      setMatTab("label");
+      if (labelIdsRef.current[0] !== undefined) chooseMat(labelIdsRef.current[0]);
       closeLabelDialog();
     }
   };
@@ -2930,17 +2953,16 @@ export function Studio3DUtility() {
   const iconBtn =
     "grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40";
 
-  const waterTune = tunes.find((t) => !t.canSwitch);
-  const bodyTune = tunes.find((t) => t.canSwitch);
-  const matTabs = [
-    ...(hasWater ? [{ id: "water" as const, label: "Water" }] : []),
-    ...(bodyTune ? [{ id: "body" as const, label: "Body" }] : []),
-    ...(hasCap ? [{ id: "cap" as const, label: "Cap" }] : []),
-    ...(hasLabel ? [{ id: "label" as const, label: "Label" }] : []),
-  ];
-  const curMat = matTabs.find((t) => t.id === matTab)?.id ?? matTabs[0]?.id;
-  const libCat: PresetCategory = curMat === "water" ? "water" : curMat === "cap" ? "cap" : presetCat === "glass" ? "glass" : "plastic";
-  const libCats: PresetCategory[] = curMat === "water" ? ["water"] : curMat === "cap" ? ["cap"] : ["plastic", "glass"];
+  const selId = partNames.length ? Math.min(Math.max(activeMat ?? 0, 0), partNames.length - 1) : null;
+  const selTune = selId !== null ? (tunes.find((t) => t.id === selId) ?? null) : null;
+  const selPlain = selId !== null && plainInfo?.id === selId ? plainInfo : null;
+  const selIsLabel = selId !== null && labelMatIds.includes(selId);
+  const selIsCap = selId !== null && capMatIds.includes(selId);
+  const selIsWater = selTune?.kind === "water";
+  const libCat: PresetCategory = selIsWater ? "water" : selIsCap ? "cap" : presetCat === "glass" ? "glass" : "plastic";
+  const libCats: PresetCategory[] = selIsWater ? ["water"] : selIsCap ? ["cap"] : ["plastic", "glass"];
+  const partItems = partNames.map((label, id) => ({ id, label }));
+  const plainKeys = ["roughness", "metalness", "clearcoat", "opacity"];
 
   const presetsBlock = (
     <BPanel title="Presets" defaultOpen={false}>
@@ -2978,63 +3000,61 @@ export function Studio3DUtility() {
           <h2 className="truncate font-medium">Material settings</h2>
         </div>
       </div>
-      {!ready || matTabs.length === 0 ? (
+      {!ready || selId === null ? (
         <div className="mx-auto mt-6 h-1 w-16 animate-pulse rounded-full bg-slate-200" aria-label="Loading" />
       ) : (
         <>
-          <div className="shrink-0 px-2.5 pt-2">
-            <BTabs label="Material part" value={curMat ?? matTabs[0]?.id ?? "water"} options={matTabs} onChange={setMatTab} />
+          <div className="max-h-32 shrink-0 overflow-y-auto px-2.5 pt-2 [scrollbar-width:thin]">
+            <BPartList label="Vật thể" value={selId} items={partItems} onChange={chooseMat} />
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto p-2.5 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
-            {curMat === "water" && (
+            {selTune && selIsWater && (
               <>
                 <BPanel title="Color">
-                  <BColorBox label="Color" value={waterHex} onChange={(h) => changeWater(h, waterDensity)} />
+                  <BColorBox label="Color" value={typeof selTune.params.color === "string" ? selTune.params.color : waterHex} onChange={(h) => changeWater(h, waterDensity)} />
                   <BSlider label="Intensity" value={waterDensity} min={0} max={1} step={0.01} display={waterDensity === 0.5 ? "Default" : `${Math.round(waterDensity * 100)}%`} onChange={(d) => changeWater(waterHex, d)} />
                 </BPanel>
-                {waterTune && (
-                  <BPanel title="Adjust">
-                    <TuneSliders
-                      info={waterTune}
-                      onParam={changeTuneParam}
-                      keys={[
-                        ["sat", "Saturation"],
-                        ["light", "Brightness"],
-                        ["turbidity", "Turbidity"],
-                        ["surface", "Surface gloss"],
-                      ]}
-                    />
-                    <button type="button" onClick={() => resetTuneOne(waterTune.id)} className={B_BTN}>
-                      Reset water
-                    </button>
-                  </BPanel>
-                )}
+                <BPanel title="Adjust">
+                  <TuneSliders
+                    info={selTune}
+                    onParam={changeTuneParam}
+                    keys={[
+                      ["sat", "Saturation"],
+                      ["light", "Brightness"],
+                      ["turbidity", "Turbidity"],
+                      ["surface", "Surface gloss"],
+                    ]}
+                  />
+                  <button type="button" onClick={() => resetTuneOne(selTune.id)} className={B_BTN}>
+                    Reset
+                  </button>
+                </BPanel>
               </>
             )}
 
-            {curMat === "body" && bodyTune && (
+            {selTune && !selIsWater && (
               <>
                 <BPanel title="Color">
-                  {bodyTune.canSwitch && (
+                  {selTune.canSwitch && (
                     <BSeg
                       label="Material"
-                      value={bodyTune.kind}
+                      value={selTune.kind}
                       options={[
                         { value: "plastic" as TuneKind, label: "Plastic" },
                         { value: "glass" as TuneKind, label: "Glass" },
                       ]}
-                      onChange={(k) => changeTuneKind(bodyTune.id, k)}
+                      onChange={(k) => changeTuneKind(selTune.id, k)}
                     />
                   )}
-                  <BColorBox label="Color" value={typeof bodyTune.params.color === "string" ? bodyTune.params.color : "#ffffff"} onChange={(h) => changeTuneParam(bodyTune.id, "color", h)} />
+                  <BColorBox label="Color" value={typeof selTune.params.color === "string" ? selTune.params.color : "#ffffff"} onChange={(h) => changeTuneParam(selTune.id, "color", h)} />
                 </BPanel>
                 <BPanel title="Adjust">
                   <TuneSliders
-                    info={bodyTune}
+                    info={selTune}
                     onParam={changeTuneParam}
                     keys={
-                      bodyTune.kind === "glass"
+                      selTune.kind === "glass"
                         ? [
                             ["absorb", "Color depth"],
                             ["roughness", "Frosted"],
@@ -3048,30 +3068,14 @@ export function Studio3DUtility() {
                           ]
                     }
                   />
-                  <button type="button" onClick={() => resetTuneOne(bodyTune.id)} className={B_BTN}>
-                    Reset body
+                  <button type="button" onClick={() => resetTuneOne(selTune.id)} className={B_BTN}>
+                    Reset
                   </button>
                 </BPanel>
               </>
             )}
 
-            {curMat === "cap" && (
-              <>
-                <BPanel title="Color">
-                  <BColorBox label="Color" value={capHex} onChange={changeCap} />
-                </BPanel>
-                <BPanel title="Adjust">
-                  <BSlider label="Roughness" value={capFinish.roughness} min={0} max={1} step={0.01} display={capFinish.roughness.toFixed(2)} onChange={(v) => changeCapFinish({ roughness: v })} />
-                  <BSlider label="Metalness" value={capFinish.metalness} min={0} max={1} step={0.01} display={capFinish.metalness.toFixed(2)} onChange={(v) => changeCapFinish({ metalness: v })} />
-                  <BSlider label="Gloss" value={capFinish.clearcoat} min={0} max={1} step={0.01} display={capFinish.clearcoat.toFixed(2)} onChange={(v) => changeCapFinish({ clearcoat: v })} />
-                  <button type="button" onClick={resetCap} className={B_BTN}>
-                    Reset cap
-                  </button>
-                </BPanel>
-              </>
-            )}
-
-            {curMat === "label" && (
+            {selIsLabel && (
               <>
                 <input
                   ref={imageInput}
@@ -3101,23 +3105,39 @@ export function Studio3DUtility() {
                       {imageBusy ? "Processing…" : labelOn ? "Replace image" : "Upload image"}
                     </button>
                   </div>
+                  {labelOn && (
+                    <>
+                      <button type="button" onClick={openLabelDialog} className={B_BTN}>
+                        Align
+                      </button>
+                      <BSlider label="Rotate" value={adjust.rotate} min={-180} max={180} step={1} display={`${adjust.rotate}°`} onChange={(rotate) => changeAdjust({ rotate })} />
+                      <BCheck label="Flip horizontally" checked={adjust.flip} onChange={(flip) => changeAdjust({ flip })} />
+                      <button type="button" onClick={restoreLabel} className={B_BTN}>
+                        Restore original label
+                      </button>
+                    </>
+                  )}
                 </BPanel>
-                {labelOn && (
-                  <BPanel title="Adjust">
-                    <button type="button" onClick={openLabelDialog} className={B_BTN}>
-                      Align
-                    </button>
-                    <BSlider label="Rotate" value={adjust.rotate} min={-180} max={180} step={1} display={`${adjust.rotate}°`} onChange={(rotate) => changeAdjust({ rotate })} />
-                    <BCheck label="Flip horizontally" checked={adjust.flip} onChange={(flip) => changeAdjust({ flip })} />
-                    <button type="button" onClick={restoreLabel} className={B_BTN}>
-                      Restore original label
-                    </button>
-                  </BPanel>
-                )}
               </>
             )}
 
-            {curMat !== "label" && presetsBlock}
+            {!selTune && selPlain && (
+              <>
+                <BPanel title="Color">
+                  <BColorBox label="Color" value={typeof selPlain.values.color === "string" ? selPlain.values.color : "#ffffff"} onChange={(h) => changePlain(selPlain.id, "color", h)} />
+                </BPanel>
+                <BPanel title="Adjust">
+                  {PLAIN_FIELDS.filter((f) => plainKeys.includes(f.k) && (!f.when || f.when(selPlain.values as TuneParams))).map((f) => (
+                    <PropField key={f.k} f={f} values={selPlain.values} onSet={(k, v) => changePlain(selPlain.id, k, v)} />
+                  ))}
+                  <button type="button" onClick={() => resetPlainOne(selPlain.id)} className={B_BTN}>
+                    Reset
+                  </button>
+                </BPanel>
+              </>
+            )}
+
+            {(selTune || selIsCap) && presetsBlock}
           </div>
         </>
       )}
