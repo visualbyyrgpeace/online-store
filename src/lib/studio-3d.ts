@@ -999,7 +999,12 @@ export function applyShading(root: Obj, shade: ShadeState) {
     const vCount = pos.count;
     const idx = g.index?.array;
     const triCount = idx ? Math.floor(idx.length / 3) : Math.floor(vCount / 3);
-    const corner = (t: number, k: number) => (idx ? idx[t * 3 + k] : t * 3 + k);
+    const corner = (t: number, k: number): number => (idx ? (idx[t * 3 + k] ?? 0) : t * 3 + k);
+    const P = (i: number, c: number): number => pa[i * ps + c] ?? 0;
+    const angleAt = (ux: number, uy: number, uz: number, vx: number, vy: number, vz: number) => {
+      const d = (ux * vx + uy * vy + uz * vz) / (Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1);
+      return Math.acos(Math.max(-1, Math.min(1, d)));
+    };
 
     // 1) pháp tuyến đơn vị từng mặt + góc tại từng đỉnh của mặt
     const fn = new Float32Array(triCount * 3);
@@ -1009,9 +1014,8 @@ export function applyShading(root: Obj, shade: ShadeState) {
       const i0 = corner(t, 0);
       const i1 = corner(t, 1);
       const i2 = corner(t, 2);
-      const ax = pa[i0 * ps], ay = pa[i0 * ps + 1], az = pa[i0 * ps + 2];
-      const bx = pa[i1 * ps] - ax, by = pa[i1 * ps + 1] - ay, bz = pa[i1 * ps + 2] - az;
-      const cx = pa[i2 * ps] - ax, cy = pa[i2 * ps + 1] - ay, cz = pa[i2 * ps + 2] - az;
+      const bx = P(i1, 0) - P(i0, 0), by = P(i1, 1) - P(i0, 1), bz = P(i1, 2) - P(i0, 2);
+      const cx = P(i2, 0) - P(i0, 0), cy = P(i2, 1) - P(i0, 1), cz = P(i2, 2) - P(i0, 2);
       const nx = by * cz - bz * cy;
       const ny = bz * cx - bx * cz;
       const nz = bx * cy - by * cx;
@@ -1021,11 +1025,7 @@ export function applyShading(root: Obj, shade: ShadeState) {
       fn[t * 3] = nx / len;
       fn[t * 3 + 1] = ny / len;
       fn[t * 3 + 2] = nz / len;
-      const angleAt = (ux: number, uy: number, uz: number, vx: number, vy: number, vz: number) => {
-        const d = (ux * vx + uy * vy + uz * vz) / ((Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz)) || 1);
-        return Math.acos(Math.max(-1, Math.min(1, d)));
-      };
-      const dx = pa[i2 * ps] - pa[i1 * ps], dy = pa[i2 * ps + 1] - pa[i1 * ps + 1], dz = pa[i2 * ps + 2] - pa[i1 * ps + 2];
+      const dx = P(i2, 0) - P(i1, 0), dy = P(i2, 1) - P(i1, 1), dz = P(i2, 2) - P(i1, 2);
       ang[t * 3] = angleAt(bx, by, bz, cx, cy, cz);
       ang[t * 3 + 1] = angleAt(-bx, -by, -bz, dx, dy, dz);
       ang[t * 3 + 2] = angleAt(-cx, -cy, -cz, -dx, -dy, -dz);
@@ -1035,59 +1035,54 @@ export function applyShading(root: Obj, shade: ShadeState) {
     const Q = 1e4;
     const groupOf = new Int32Array(vCount).fill(-1);
     const keyToGroup = new Map<string, number>();
-    const groupTris: number[][] = [];
-    const groupAng: number[][] = [];
+    const groups: { tris: number[]; angs: number[] }[] = [];
     const refTri = new Int32Array(vCount).fill(-1); // mặt đầu tiên dùng đỉnh này, làm mốc so góc
     for (let t = 0; t < triCount; t++) {
       if (!ok[t]) continue;
       for (let k = 0; k < 3; k++) {
         const v = corner(t, k);
-        if (refTri[v] < 0) refTri[v] = t;
-        let gi = groupOf[v];
+        if (v >= vCount) continue;
+        if (refTri[v] === -1) refTri[v] = t;
+        let gi = groupOf[v] ?? -1;
         if (gi < 0) {
-          const key = `${Math.round(pa[v * ps] * Q)},${Math.round(pa[v * ps + 1] * Q)},${Math.round(pa[v * ps + 2] * Q)}`;
+          const key = `${Math.round(P(v, 0) * Q)},${Math.round(P(v, 1) * Q)},${Math.round(P(v, 2) * Q)}`;
           const found = keyToGroup.get(key);
           if (found === undefined) {
-            gi = groupTris.length;
+            gi = groups.length;
             keyToGroup.set(key, gi);
-            groupTris.push([]);
-            groupAng.push([]);
+            groups.push({ tris: [], angs: [] });
           } else gi = found;
           groupOf[v] = gi;
         }
-        groupTris[gi].push(t);
-        groupAng[gi].push(ang[t * 3 + k]);
+        const grp = groups[gi];
+        if (!grp) continue;
+        grp.tris.push(t);
+        grp.angs.push(ang[t * 3 + k] ?? 0);
       }
     }
 
     // 3) normal mới của từng đỉnh
     const cosT = Math.cos((Math.max(1, Math.min(180, shade.angle)) * Math.PI) / 180) - 1e-6;
     for (let v = 0; v < vCount; v++) {
-      const gi = groupOf[v];
-      const ref = refTri[v];
-      if (gi < 0 || ref < 0) continue; // đỉnh không thuộc mặt nào: giữ nguyên
-      const rx = fn[ref * 3], ry = fn[ref * 3 + 1], rz = fn[ref * 3 + 2];
-      const ts = groupTris[gi];
-      const as = groupAng[gi];
+      const grp = groups[groupOf[v] ?? -1];
+      const ref = refTri[v] ?? -1;
+      if (!grp || ref < 0) continue; // đỉnh không thuộc mặt nào: giữ nguyên
+      const rx = fn[ref * 3] ?? 0, ry = fn[ref * 3 + 1] ?? 0, rz = fn[ref * 3 + 2] ?? 0;
       let sx = 0, sy = 0, sz = 0;
-      for (let j = 0; j < ts.length; j++) {
-        const t = ts[j];
-        const x = fn[t * 3], y = fn[t * 3 + 1], z = fn[t * 3 + 2];
+      for (let j = 0; j < grp.tris.length; j++) {
+        const t = grp.tris[j] ?? 0;
+        const x = fn[t * 3] ?? 0, y = fn[t * 3 + 1] ?? 0, z = fn[t * 3 + 2] ?? 0;
         if (x * rx + y * ry + z * rz < cosT) continue;
-        sx += x * as[j];
-        sy += y * as[j];
-        sz += z * as[j];
+        const w = grp.angs[j] ?? 0;
+        sx += x * w;
+        sy += y * w;
+        sz += z * w;
       }
       const len = Math.hypot(sx, sy, sz);
-      if (len < 1e-9) {
-        na[v * 3] = rx;
-        na[v * 3 + 1] = ry;
-        na[v * 3 + 2] = rz;
-      } else {
-        na[v * 3] = sx / len;
-        na[v * 3 + 1] = sy / len;
-        na[v * 3 + 2] = sz / len;
-      }
+      const [ox, oy, oz] = len < 1e-9 ? [rx, ry, rz] : [sx / len, sy / len, sz / len];
+      na[v * 3] = ox ?? 0;
+      na[v * 3 + 1] = oy ?? 0;
+      na[v * 3 + 2] = oz ?? 0;
     }
     nor.needsUpdate = true;
   });
