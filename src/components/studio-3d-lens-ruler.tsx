@@ -5,9 +5,11 @@ import type { Viewer } from "@/lib/studio-3d";
 
 /**
  * Thước kéo kiểu vòng xoay tiêu cự (focal length) của ống kính.
- * Kéo ngang để đổi tiêu cự camera: kéo sang trái = zoom vào (tele, phối cảnh phẳng),
- * kéo sang phải = góc rộng (phối cảnh mạnh). Con lăn chuột và phím ←/→ cũng dùng được;
- * bấm đúp để về tiêu cự ban đầu.
+ * Không phải zoom: khi đổi tiêu cự, camera tự lùi ra / tiến vào để vật thể giữ nguyên cỡ trong khung
+ * (kiểu "dolly zoom"), nên chỉ có phối cảnh thay đổi:
+ *  - kéo sang phải = góc rộng: camera áp sát, phối cảnh méo mạnh, gần to xa nhỏ;
+ *  - kéo sang trái = tele: camera lùi xa, phối cảnh dẹt, vật thể như bị nén lại.
+ * Con lăn chuột và phím ←/→ cũng dùng được; bấm đúp để về tiêu cự ban đầu.
  */
 
 const F_MIN = 12; // mm, góc rất rộng
@@ -41,10 +43,19 @@ export function LensRuler({ getViewer }: { getViewer: () => Viewer | null }) {
   const apply = (next: number) => {
     const v = clamp01(next);
     setT(v);
-    const cam = getViewer()?.camera;
-    if (cam) {
-      cam.fov = tToFov(v);
+    const viewer = getViewer();
+    const cam = viewer?.camera;
+    if (viewer && cam) {
+      const newFov = tToFov(v);
+      const oldFov = typeof cam.fov === "number" && cam.fov > 0 ? cam.fov : newFov;
+      // giữ nguyên cỡ vật thể tại điểm nhìn: khoảng cách tỉ lệ nghịch với tan(fov/2)
+      const k = Math.tan((oldFov * Math.PI) / 360) / Math.tan((newFov * Math.PI) / 360);
+      const tg = viewer.controls.target;
+      const p = cam.position;
+      p.set(tg.x + (p.x - tg.x) * k, tg.y + (p.y - tg.y) * k, tg.z + (p.z - tg.z) * k);
+      cam.fov = newFov;
       cam.updateProjectionMatrix();
+      viewer.controls.update();
     }
   };
 
@@ -56,6 +67,21 @@ export function LensRuler({ getViewer }: { getViewer: () => Viewer | null }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // Đồng bộ khi tiêu cự bị đổi từ nơi khác (ví dụ nút đặt lại góc nhìn).
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      if (drag.current) return;
+      const fov = getViewer()?.camera.fov;
+      if (typeof fov !== "number" || fov <= 0) return;
+      const next = fovToT(fov);
+      setT((prev) => (Math.abs(prev - next) > 1e-4 ? next : prev));
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [getViewer]);
 
   // Vẽ các vạch; kéo thì cả thước trượt theo ngón tay.
   useEffect(() => {

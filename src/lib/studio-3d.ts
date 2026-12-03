@@ -662,12 +662,12 @@ const VIEW_DIR: Record<ViewName, [number, number, number]> = {
   top: [0, 1, 0.001],
 };
 
-export type CameraPose = { pos: [number, number, number]; target: [number, number, number] };
+export type CameraPose = { pos: [number, number, number]; target: [number, number, number]; fov?: number };
 
 export function readPose(v: Viewer): CameraPose {
   const p = v.camera.position;
   const t = v.controls.target;
-  return { pos: [p.x, p.y, p.z], target: [t.x, t.y, t.z] };
+  return { pos: [p.x, p.y, p.z], target: [t.x, t.y, t.z], fov: v.camera.fov };
 }
 
 export function viewPose(v: Viewer, name: ViewName): CameraPose {
@@ -690,6 +690,10 @@ export function flyTo(v: Viewer, to: CameraPose, ms = 450): () => void {
     const l = (a: number, b: number) => a + (b - a) * e;
     v.camera.position.set(l(from.pos[0], to.pos[0]), l(from.pos[1], to.pos[1]), l(from.pos[2], to.pos[2]));
     v.controls.target.set(l(from.target[0], to.target[0]), l(from.target[1], to.target[1]), l(from.target[2], to.target[2]));
+    if (typeof from.fov === "number" && typeof to.fov === "number" && from.fov !== to.fov) {
+      v.camera.fov = l(from.fov, to.fov);
+      v.camera.updateProjectionMatrix();
+    }
     v.controls.update();
     if (k < 1) raf = requestAnimationFrame(step);
   };
