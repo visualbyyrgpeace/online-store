@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
 import {
   DEFAULT_ADJUST,
   EXPORT_SAMPLES,
@@ -85,7 +85,7 @@ import { GlbError, bakeMaterials, convertKinds, guessKinds, makeZip, packGlb, pa
 import { PresetLibrary } from "@/components/studio-3d-presets";
 import { AxisGizmo, type AxisDir } from "@/components/studio-3d-gizmo";
 import { useAuth } from "@/hooks/use-auth";
-import { cleanUvSvg, deleteUvTemplate, getUvTemplate, saveUvTemplate } from "@/services/studio-uv-template-service";
+import { cleanUvSvg } from "@/lib/studio-uv-svg";
 import {
   deleteStudioPreset,
   isStudioAdmin,
@@ -762,6 +762,8 @@ type AdminSession = {
   labelMesh: string;
   capMesh: string;
   sizeMb: number;
+  /** Khung UV (SVG đã làm sạch) đi cùng gói chai; null = không có. */
+  uv: string | null;
 };
 
 const slugify = (t: string) =>
@@ -1440,13 +1442,9 @@ export function Studio3DUtility() {
   const [pending, setPending] = useState<{ canvas: HTMLCanvasElement; url: string; name: string } | null>(null);
   const [placement, setPlacement] = useState<LabelRect>({ x: 0, y: 0, w: 100, h: 100 });
   const [frameBg, setFrameBg] = useState("#ffffff");
-  // Khung UV (SVG) của mẫu chai đang chọn: admin tải lên, mọi người thấy khi căn nhãn.
-  const [uvSvg, setUvSvg] = useState<string | null>(null);
-  const [uvShow, setUvShow] = useState(true);
-  const [uvBusy, setUvBusy] = useState(false);
-  const [uvMsg, setUvMsg] = useState<{ kind: "ok" | "warn" | "err"; text: string } | null>(null);
-  const uvInput = useRef<HTMLInputElement>(null);
-  const uvUrl = useMemo(() => (uvSvg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(uvSvg)}` : null), [uvSvg]);
+  const [uvShow, setUvShow] = useState(true); // bật / tắt khung UV khi căn nhãn
+  const uvFileInput = useRef<HTMLInputElement>(null);
+  const adminUvUrlRef = useRef<string | null>(null);
   // Phiên nhãn đang dùng trên chai: giữ ảnh gốc + vị trí để mở lại căn chỉnh tiếp.
   const labelSession = useRef<{ canvas: HTMLCanvasElement; url: string; name: string; placement: LabelRect; bg: string } | null>(null);
 
@@ -2251,7 +2249,6 @@ export function Studio3DUtility() {
   }, [labelDialog]);
 
   const closeLabelDialog = () => {
-    setUvMsg(null);
     setLabelDialog(false);
     setDialogDrag(false);
     clearPending();
@@ -2282,78 +2279,6 @@ export function Studio3DUtility() {
       say("Đã thay nhãn chai.");
       setMatTab("label");
       closeLabelDialog();
-    }
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-    const t = window.setTimeout(() => {
-      setUvSvg(null);
-      if (!modelId) return;
-      void getUvTemplate(modelId).then((svg) => {
-        if (!cancelled) setUvSvg(svg);
-      });
-    }, 0);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(t);
-    };
-  }, [modelId]);
-
-  const uvErrorText = (err: unknown): string => {
-    const e = err as { code?: string; message?: string } | null;
-    const msg = e?.message ?? "";
-    if (e?.code === "42P01" || /studio_uv_templates|schema cache|does not exist/i.test(msg)) {
-      return "Chưa có bảng studio_uv_templates trong Supabase. Hãy chạy file SQL tạo bảng rồi thử lại.";
-    }
-    if (e?.code === "42501" || /row-level security|permission denied/i.test(msg)) {
-      return "Database không nhận tài khoản này là admin (hàm public.is_admin()), nên chưa lưu được.";
-    }
-    return msg || "Không lưu được khung UV.";
-  };
-
-  const uploadUv = async (file: File) => {
-    if (!studioAdmin || !modelId) return;
-    setUvBusy(true);
-    setUvMsg(null);
-    let clean: { svg: string; aspect: number };
-    try {
-      if (!/\.svg$/i.test(file.name) && file.type !== "image/svg+xml") throw new Error("Hãy chọn tệp .svg.");
-      clean = cleanUvSvg(await file.text());
-    } catch (err) {
-      setUvMsg({ kind: "err", text: err instanceof Error ? err.message : "Không đọc được tệp SVG." });
-      setUvBusy(false);
-      return;
-    }
-    // Hiện ngay để xem thử, rồi mới lưu vào database.
-    setUvSvg(clean.svg);
-    setUvShow(true);
-    const off = Math.abs(clean.aspect / dialogAspectRef.current - 1) > 0.05;
-    const aspectNote = off ? ` Lưu ý: tỉ lệ SVG (${clean.aspect.toFixed(2)}) khác tỉ lệ khung nhãn (${dialogAspectRef.current.toFixed(2)}), SVG bị kéo giãn cho vừa khung.` : "";
-    try {
-      await saveUvTemplate(modelId, clean.svg);
-      setUvMsg({ kind: off ? "warn" : "ok", text: `Đã lưu khung UV.${aspectNote}` });
-    } catch (err) {
-      console.error(err);
-      setUvMsg({ kind: "warn", text: `Đang hiện thử khung UV nhưng CHƯA LƯU được: ${uvErrorText(err)}` });
-    } finally {
-      setUvBusy(false);
-    }
-  };
-
-  const removeUv = async () => {
-    if (!studioAdmin || !modelId) return;
-    setUvBusy(true);
-    setUvMsg(null);
-    try {
-      await deleteUvTemplate(modelId);
-      setUvSvg(null);
-      setUvMsg({ kind: "ok", text: "Đã xóa khung UV." });
-    } catch (err) {
-      console.error(err);
-      setUvMsg({ kind: "err", text: uvErrorText(err) });
-    } finally {
-      setUvBusy(false);
     }
   };
 
@@ -2613,6 +2538,8 @@ export function Studio3DUtility() {
     const urls = [URL.createObjectURL(glb), URL.createObjectURL(cfg)];
     const prevUrls = adminUrlsRef.current;
     adminUrlsRef.current = urls;
+    if (adminUvUrlRef.current) URL.revokeObjectURL(adminUvUrlRef.current);
+    adminUvUrlRef.current = a.uv ? URL.createObjectURL(new Blob([a.uv], { type: "image/svg+xml" })) : null;
     const model: StudioModel = {
       id: `admin-${++adminSeqRef.current}`,
       name: a.name,
@@ -2621,6 +2548,7 @@ export function Studio3DUtility() {
       config: urls[1] as string,
       labelMesh: a.labelMesh,
       capMesh: a.capMesh,
+      uv: adminUvUrlRef.current ?? undefined,
     };
     adminModelRef.current = model;
     setAdminModel(model);
@@ -2678,6 +2606,15 @@ export function Studio3DUtility() {
       // gợi ý ban đầu: thân chai là nhựa, phần nước là nước (đổi lại được ở tab Vật liệu)
       const guessed = guessKinds(prepared);
       const json = convertKinds(prepared, guessed);
+      let uv: string | null = null;
+      const svgFile = files.find((f) => f.name.toLowerCase().endsWith(".svg"));
+      if (svgFile) {
+        try {
+          uv = cleanUvSvg(await svgFile.text()).svg;
+        } catch (err) {
+          say(err instanceof Error ? `Khung UV: ${err.message}` : "Không đọc được tệp SVG đi kèm.");
+        }
+      }
       let cfg: Record<string, unknown> = {};
       const cfgFile = files.find((f) => f.name.toLowerCase().endsWith(".json"));
       if (cfgFile) {
@@ -2702,6 +2639,7 @@ export function Studio3DUtility() {
         labelMesh: guess(["nhan", "label"]),
         capMesh: guess(["nap", "cap", "lid"]),
         sizeMb: glbFile.size / (1024 * 1024),
+        uv,
       };
       adminRef.current = a;
       await loadAdmin(a, { fresh: Object.keys(guessed).map(Number) });
@@ -2715,6 +2653,35 @@ export function Studio3DUtility() {
     } finally {
       setAdminBusy(false);
     }
+  };
+
+  /** Đặt / xóa khung UV của chai đang chỉnh (không nạp lại model). */
+  const setAdminUv = async (file: File | null) => {
+    const a = adminRef.current;
+    const m = adminModelRef.current;
+    if (!a || !m) return;
+    let svg: string | null = null;
+    if (file) {
+      try {
+        if (!/\.svg$/i.test(file.name) && file.type !== "image/svg+xml") throw new Error("Hãy chọn tệp .svg.");
+        const clean = cleanUvSvg(await file.text());
+        svg = clean.svg;
+        const asp = dialogAspectRef.current;
+        if (Math.abs(clean.aspect / asp - 1) > 0.05) say(`Đã nhận khung UV. Lưu ý: tỉ lệ SVG (${clean.aspect.toFixed(2)}) khác tỉ lệ khung nhãn (${asp.toFixed(2)}), SVG sẽ bị kéo giãn cho vừa khung.`);
+        else say("Đã nhận khung UV. Mở Căn nhãn để xem, rồi xuất gói chai.");
+      } catch (err) {
+        say(err instanceof Error ? err.message : "Không đọc được tệp SVG.");
+        return;
+      }
+    } else say("Đã bỏ khung UV.");
+    if (adminUvUrlRef.current) URL.revokeObjectURL(adminUvUrlRef.current);
+    adminUvUrlRef.current = svg ? URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })) : null;
+    a.uv = svg;
+    const next: StudioModel = { ...m, uv: adminUvUrlRef.current ?? undefined };
+    adminModelRef.current = next;
+    setAdminModel(next);
+    setUvShow(true);
+    syncAdminInfo();
   };
 
   const captureThumb = async (): Promise<Uint8Array | null> => {
@@ -2754,6 +2721,7 @@ export function Studio3DUtility() {
       ];
       const thumb = await captureThumb();
       if (thumb) files.push({ name: `${dir}/thumb.png`, data: thumb });
+      if (a.uv) files.push({ name: `${dir}/uv.svg`, data: enc.encode(a.uv) });
       const entry = [
         "  {",
         `    id: ${JSON.stringify(a.slug)},`,
@@ -2762,6 +2730,7 @@ export function Studio3DUtility() {
         `    glb: \`\${folder(${JSON.stringify(a.slug)})}/model.glb\`,`,
         `    config: \`\${folder(${JSON.stringify(a.slug)})}/config.json\`,`,
         ...(thumb ? [`    thumb: \`\${folder(${JSON.stringify(a.slug)})}/thumb.png\`,`] : []),
+        ...(a.uv ? [`    uv: \`\${folder(${JSON.stringify(a.slug)})}/uv.svg\`,`] : []),
         `    labelMesh: ${JSON.stringify(a.labelMesh)},`,
         `    capMesh: ${JSON.stringify(a.capMesh)},`,
         "  },",
@@ -2770,7 +2739,7 @@ export function Studio3DUtility() {
         `GÓI CHAI: ${a.name}`,
         "",
         "1) Giải nén gói này vào thư mục gốc của dự án. Các tệp sẽ nằm trong:",
-        `   ${dir}/  (model.glb, config.json${thumb ? ", thumb.png" : ""})`,
+        `   ${dir}/  (model.glb, config.json${thumb ? ", thumb.png" : ""}${a.uv ? ", uv.svg" : ""})`,
         "",
         "2) Mở src/lib/studio-3d-catalog.ts và thêm mục sau vào mảng STUDIO_MODELS:",
         "",
@@ -3260,7 +3229,7 @@ export function Studio3DUtility() {
               <input
                 ref={adminFileInput}
                 type="file"
-                accept=".glb,.json"
+                accept=".glb,.json,.svg"
                 multiple
                 className="sr-only"
                 tabIndex={-1}
@@ -3348,6 +3317,31 @@ export function Studio3DUtility() {
                           </BRow>
                         );
                       })}
+                      <BRow label="Khung UV">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            ref={uvFileInput}
+                            type="file"
+                            accept=".svg,image/svg+xml"
+                            className="sr-only"
+                            tabIndex={-1}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = "";
+                              if (f) void setAdminUv(f);
+                            }}
+                          />
+                          <button type="button" onClick={() => uvFileInput.current?.click()} className={B_BTN}>
+                            {adminInfo.uv ? "Đổi SVG" : "Chọn SVG"}
+                          </button>
+                          {adminInfo.uv && (
+                            <button type="button" onClick={() => void setAdminUv(null)} className={B_BTN}>
+                              Bỏ
+                            </button>
+                          )}
+                        </div>
+                      </BRow>
+                      <p className="text-[11px] leading-4 text-slate-500">Khung UV (SVG) sẽ nằm trong gói zip (uv.svg) và hiện đè lên khung Căn nhãn cho mọi người dùng chai này.</p>
                       <p className="text-[11px] leading-4 text-slate-500">Muốn có bảng Thân (Body) hoặc Nước (Water): chọn phần đó trong Layer, mở tab Vật liệu rồi đặt &quot;Loại (xuất)&quot; thành Nhựa / Kính / Nước.</p>
                       {adminInfo.sizeMb > 25 && <p className="text-[11px] leading-4 text-slate-500">Tệp nặng hơn 25 MB: web sẽ tải chậm. Nên giảm kích thước ảnh nhúng hoặc số mặt.</p>}
                       <button type="button" disabled={adminBusy || phase === "loading"} onClick={() => void exportAdmin()} className="inline-flex h-7 w-full items-center justify-center rounded-[5px] bg-black px-2 text-[12px] font-medium text-white transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-40">
@@ -3494,34 +3488,10 @@ export function Studio3DUtility() {
             <div className="flex items-center justify-between px-5 py-3 sm:px-6">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <h2 className="text-base font-semibold text-slate-950">Căn nhãn</h2>
-                {uvSvg && (
+                {active?.uv && (
                   <button type="button" aria-pressed={uvShow} onClick={() => setUvShow(!uvShow)} className={`${btn} ${uvShow ? "" : "opacity-60"}`} title="Hiện / ẩn khung UV để canh nhãn">
                     Khung UV: {uvShow ? "Bật" : "Tắt"}
                   </button>
-                )}
-                {studioAdmin && (
-                  <>
-                    <input
-                      ref={uvInput}
-                      type="file"
-                      accept=".svg,image/svg+xml"
-                      className="sr-only"
-                      tabIndex={-1}
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        e.target.value = "";
-                        if (f) void uploadUv(f);
-                      }}
-                    />
-                    <button type="button" disabled={uvBusy} onClick={() => uvInput.current?.click()} className={btn} title="Chỉ admin: tải khung UV dạng SVG cho mẫu chai này">
-                      {uvBusy ? "Đang lưu…" : uvSvg ? "Đổi khung UV (SVG)" : "Tải khung UV (SVG)"}
-                    </button>
-                    {uvSvg && (
-                      <button type="button" disabled={uvBusy} onClick={() => void removeUv()} className={btn}>
-                        Xóa khung UV
-                      </button>
-                    )}
-                  </>
                 )}
               </div>
               <button type="button" onClick={closeLabelDialog} aria-label="Đóng" className="grid h-9 w-9 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
@@ -3530,16 +3500,6 @@ export function Studio3DUtility() {
                 </svg>
               </button>
             </div>
-            {uvMsg && (
-              <p
-                role="status"
-                className={`mx-5 mb-2 rounded-lg px-3 py-2 text-xs font-medium sm:mx-6 ${
-                  uvMsg.kind === "ok" ? "bg-emerald-50 text-emerald-800" : uvMsg.kind === "warn" ? "bg-amber-50 text-amber-900" : "bg-red-50 text-red-800"
-                }`}
-              >
-                {uvMsg.text}
-              </p>
-            )}
             <input
               ref={dialogInput}
               type="file"
@@ -3563,7 +3523,7 @@ export function Studio3DUtility() {
                   onChange={setPlacement}
                   bg={frameBg}
                   onBg={setFrameBg}
-                  uv={uvShow ? uvUrl : null}
+                  uv={uvShow ? (active?.uv ?? null) : null}
                 />
               ) : (
                 <div
@@ -3592,9 +3552,9 @@ export function Studio3DUtility() {
                     dialogDrag ? "border-blue-500 bg-blue-50" : "border-slate-300 hover:border-slate-500"
                   }`}
                 >
-                  {uvShow && uvUrl && (
+                  {uvShow && active?.uv && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={uvUrl} alt="" draggable={false} className="pointer-events-none absolute inset-2 h-[calc(100%-1rem)] w-[calc(100%-1rem)] object-contain" />
+                    <img src={active.uv} alt="" draggable={false} className="pointer-events-none absolute inset-2 h-[calc(100%-1rem)] w-[calc(100%-1rem)] object-contain" />
                   )}
                   <div className="relative text-center">
                     <p className="text-5xl font-light leading-none text-slate-400">+</p>
