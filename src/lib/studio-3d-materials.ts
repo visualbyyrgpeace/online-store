@@ -68,10 +68,11 @@ export const TUNE_FIELDS: Record<TuneKind, FieldDef[]> = {
   ],
   water: [
     color("color", "Màu nước", "Màu cơ bản"),
+    check("exact", "Màu chuẩn (ra đúng màu đã chọn)", "Màu cơ bản"),
     range("hue", "Chỉnh sắc độ (xoay màu)", "Màu cơ bản", -90, 90, 1),
     range("sat", "Độ bão hòa", "Màu cơ bản", 0, 2, 0.01),
     range("light", "Độ sáng của màu", "Màu cơ bản", 0.3, 1.7, 0.01),
-    range("tint", "Phủ màu lớp mặt", "Màu cơ bản", 0, 1, 0.01),
+    range("tint", "Phủ màu lớp mặt", "Màu cơ bản", 0, 1, 0.01, (p) => p.exact !== true),
     range("absorb", "Độ đậm màu theo độ dày", "Màu chỗ dày", 0, 1, 0.01),
     color("deepColor", "Màu chỗ dày (đáy, giữa chai)", "Màu chỗ dày", true),
     range("deepSat", "Đậm và rực hơn ở chỗ dày", "Màu chỗ dày", 0, 1, 0.01),
@@ -91,7 +92,7 @@ export const TUNE_FIELDS: Record<TuneKind, FieldDef[]> = {
 export const DEFAULT_PARAMS: Record<TuneKind, TuneParams> = {
   plastic: { color: "#2f6fe0", roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.08, specular: 1, ior: 1.46, sheen: 0, transmission: 0, thickness: 0.05, absorb: 0.3, opacity: 1, double: false },
   glass: { color: "#e4f4ee", tint: 0, absorb: 0.15, thickness: 0.08, ior: 1.52, roughness: 0, specular: 1, dispersion: 0, double: true },
-  water: { color: "#8fd0ff", tint: 0.35, absorb: 0.5, thickness: 0.7, ior: 1.333, roughness: 0.02, specular: 1, double: true, turbidity: 0, deepSat: 0, surface: 0, chord: 0, bend: 1, hue: 0, sat: 1, light: 1, deepColor: "", scatterColor: "" },
+  water: { color: "#8fd0ff", exact: true, tint: 0.35, absorb: 0.5, thickness: 0.7, ior: 1.333, roughness: 0.02, specular: 1, double: true, turbidity: 0, deepSat: 0, surface: 0, chord: 0, bend: 1, hue: 0, sat: 1, light: 1, deepColor: "", scatterColor: "" },
 };
 
 /** Mẫu nhanh lấy nguyên từ Material Studio. */
@@ -325,6 +326,8 @@ export function buildTunes(v: Viewer, store: PartStore, cfg: Record<string, unkn
     const kind: TuneKind = rv;
     const fromCfg = cleanParams(cfgMats.find((c) => c.name === m.name && c.kind === kind)?.params);
     const params: TuneParams = { ...DEFAULT_PARAMS[kind], ...fromCfg };
+    // cấu hình đã lưu từ bản cũ (chưa có "exact"): giữ nguyên hình ảnh cũ cho tới khi người dùng chọn màu mới
+    if (kind === "water" && Object.keys(fromCfg).length && fromCfg.exact === undefined) params.exact = false;
     const pm = m as PhysMat;
     const e: TuneEntry = {
       id,
@@ -391,6 +394,27 @@ export function buildTunes(v: Viewer, store: PartStore, cfg: Record<string, unkn
 
 /* ---------- áp thông số lên vật liệu (công thức của Material Studio) ---------- */
 
+/**
+ * Hệ số phóng của mesh nước trong cảnh. Three.js nhân "thickness" với hệ số này khi tính đoạn đường
+ * ánh sáng đi trong nước, nên muốn màu ra đúng thì phải tính cả nó vào khoảng hấp thụ.
+ */
+function modelScaleOf(e: TuneEntry): number {
+  const mw = (e.meshes[0]?.o as unknown as { matrixWorld?: { elements?: ArrayLike<number> } } | undefined)?.matrixWorld?.elements;
+  if (!mw || mw.length < 11) return 1;
+  const len = (i: number) => Math.hypot(mw[i], mw[i + 1], mw[i + 2]);
+  const s = (len(0) + len(4) + len(8)) / 3;
+  return Number.isFinite(s) && s > 0 ? s : 1;
+}
+
+/** Không cho kênh màu hấp thụ bằng 0 tuyệt đối (log(0) = vô cực làm shader ra NaN khi độ dày bằng 0). */
+const keepPositive = (c: RGB): RGB => [Math.max(1e-4, c[0]), Math.max(1e-4, c[1]), Math.max(1e-4, c[2])];
+
+/**
+ * Cường độ hấp thụ ở chế độ "Màu chuẩn": thanh "Độ đậm màu theo độ dày" = 0,5 nghĩa là ra ĐÚNG màu đã chọn
+ * ở thân chai (mũ 1); 0 = không có màu; lớn hơn thì đậm hơn màu chọn, nhỏ hơn thì nhạt hơn.
+ */
+const exactExponent = (absorb: number) => (absorb <= 0.001 ? 0 : Math.pow(Math.min(absorb, 1) / 0.5, 1.5));
+
 export function applyTune(e: TuneEntry) {
   const m = e.mat;
   const p = e.params;
@@ -420,6 +444,8 @@ export function applyTune(e: TuneEntry) {
     m.transparent = m.opacity < 1;
   } else {
     const isWater = e.kind === "water";
+    // "Màu chuẩn": màu chọn = màu nhìn thấy ở thân chai (không bị công thức hấp thụ làm nhạt đi)
+    const exact = isWater && p.exact === true;
     const tb = isWater ? num(p, "turbidity") : 0;
     // màu cơ bản (nước có thể xoay sắc độ, chỉnh bão hòa và độ sáng)
     let base = hexToLin(col);
@@ -428,7 +454,8 @@ export function applyTune(e: TuneEntry) {
     const deepHex = str(p, "deepColor", "");
     const scatterHex = str(p, "scatterColor", "");
     // đục = một phần ánh sáng bị tán xạ (hiện như màu khuếch tán), phần còn lại xuyên qua
-    let c = mixWhiteRGB(base, num(p, "tint"));
+    // chế độ chuẩn: lớp khuếch tán trắng (không nhân thêm màu lần hai), màu chỉ do độ hấp thụ quyết định
+    let c = exact ? ([1, 1, 1] as RGB) : mixWhiteRGB(base, num(p, "tint"));
     if (tb > 0) {
       const target = scatterHex ? hexToLin(scatterHex) : deepenRGB(base, deepSat * 0.5);
       c = lerp3(c, target, Math.min(1, tb * 1.6));
@@ -444,9 +471,19 @@ export function applyTune(e: TuneEntry) {
       // độ bẻ cong: nhân độ dày và bù khoảng hấp thụ cùng hệ số để màu nước không đổi
       const bend = Math.max(0.02, num(p, "bend", 1));
       m.thickness = num(p, "thickness") * u * bend;
-      if (m.attenuationDistance !== Infinity) m.attenuationDistance *= bend * e.densityFactor;
       // màu chỗ dày: tự động từ màu cơ bản, hoặc màu riêng (nước ngoài đời mỏng thì nhạt, dày thì đậm và đổi tông)
-      m.attenuationColor.setRGB(...deepenRGB(deepHex ? hexToLin(deepHex) : base, deepSat));
+      const deep = deepenRGB(deepHex ? hexToLin(deepHex) : base, deepSat);
+      if (exact) {
+        // Beer-Lambert: màu thấy = attenuationColor^(đường đi / khoảng hấp thụ).
+        // Đặt khoảng hấp thụ = đường đi thật => mũ 1 => màu thấy đúng bằng màu chọn.
+        const k = exactExponent(num(p, "absorb"));
+        const path = Math.max(m.thickness * modelScaleOf(e), u * 1e-3);
+        m.attenuationDistance = k > 0 ? (path / k) * e.densityFactor : Infinity;
+        m.attenuationColor.setRGB(...keepPositive(deep));
+      } else {
+        if (m.attenuationDistance !== Infinity) m.attenuationDistance *= bend * e.densityFactor;
+        m.attenuationColor.setRGB(...deep);
+      }
     }
     m.dispersion = num(p, "dispersion");
     m.opacity = 1;
@@ -502,7 +539,8 @@ function refreshOrder(e: TuneEntry) {
 /* ---------- thao tác cho giao diện ---------- */
 
 export function setTuneParam(e: TuneEntry, k: string, value: number | string | boolean) {
-  e.params = { ...e.params, [k]: value };
+  // chọn màu nước mới => dùng chế độ "Màu chuẩn" để màu hiện ra đúng như đã chọn
+  e.params = { ...e.params, [k]: value, ...(e.kind === "water" && k === "color" ? { exact: true } : {}) };
   applyTune(e);
 }
 
@@ -525,7 +563,8 @@ export function applyTunePreset(e: TuneEntry, index: number) {
   const preset = TUNE_PRESETS[e.kind][index];
   if (!preset) return;
   // nước: chọn mẫu thì đưa các ô chỉnh màu mới về mặc định để mẫu hiện đúng như thiết kế
-  const reset: TuneParams = e.kind === "water" ? { hue: 0, sat: 1, light: 1, deepColor: "", scatterColor: "" } : {};
+  // (mẫu có sẵn được tinh chỉnh tay theo công thức cũ nên đặt exact = false để giữ nguyên hình ảnh của mẫu)
+  const reset: TuneParams = e.kind === "water" ? { hue: 0, sat: 1, light: 1, deepColor: "", scatterColor: "", exact: false } : {};
   e.params = { ...e.params, ...reset, ...preset.p };
   e.over = {};
   applyTune(e);
@@ -533,7 +572,7 @@ export function applyTunePreset(e: TuneEntry, index: number) {
 
 /** Mục "Màu nước" nhanh: đổi màu và độ nhạt / đậm nhưng giữ mọi thông số tinh chỉnh khác. */
 export function setWaterQuick(e: TuneEntry, hex: string, factor: number) {
-  e.params = { ...e.params, color: hex };
+  e.params = { ...e.params, color: hex, exact: true };
   e.densityFactor = factor;
   applyTune(e);
 }
@@ -822,7 +861,9 @@ export function applyLibraryTune(e: TuneEntry, category: TuneKind, raw: unknown)
   const d = (raw && typeof raw === "object" ? raw : {}) as { params?: unknown; densityFactor?: unknown };
   e.kind = category;
   e.over = {};
-  e.params = { ...DEFAULT_PARAMS[category], ...cleanParams(d.params) };
+  const saved = cleanParams(d.params);
+  e.params = { ...DEFAULT_PARAMS[category], ...saved };
+  if (category === "water" && saved.exact === undefined) e.params.exact = false; // mẫu lưu từ bản cũ: giữ nguyên hình ảnh
   const f = typeof d.densityFactor === "number" && Number.isFinite(d.densityFactor) ? d.densityFactor : 1;
   e.densityFactor = Math.max(0.4, Math.min(2.5, f));
   applyTune(e);
