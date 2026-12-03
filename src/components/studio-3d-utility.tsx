@@ -1003,6 +1003,28 @@ const FX_TUNE: Record<TuneKind, Fx[]> = {
   glass: [FX_DISP],
   water: [FX_DEEP, FX_TURB, FX_CHORD, FX_SURF],
 };
+/** Nhôm: vật liệu thường (Cơ bản) với độ kim loại tối đa, nhám vừa, không lớp bóng. */
+const ALUMINUM: Record<string, PropVal> = {
+  color: "#d3d6d9",
+  metalness: 1,
+  roughness: 0.3,
+  specularIntensity: 1,
+  clearcoat: 0,
+  clearcoatRoughness: 0,
+  sheen: 0,
+  transmission: 0,
+  opacity: 1,
+  double: false,
+  emissive: "#000000",
+  emissiveIntensity: 1,
+};
+const PLAIN_PRESETS: { name: string; p: Record<string, PropVal> }[] = [
+  { name: "Nhôm (mặc định)", p: ALUMINUM },
+  { name: "Nhôm xước (satin)", p: { ...ALUMINUM, roughness: 0.38 } },
+  { name: "Nhôm anod mờ", p: { ...ALUMINUM, color: "#c9ccd0", roughness: 0.52 } },
+  { name: "Nhôm bóng gương", p: { ...ALUMINUM, color: "#dfe2e5", roughness: 0.08 } },
+];
+
 const fxPlain = (physical: boolean): Fx[] => (physical ? [FX_COAT, FX_SHEEN, FX_TRANS_PLAIN, FX_EMIT] : [FX_EMIT]);
 
 /** Gom các nhóm cũ (theo từng loại vật liệu) về vài nhóm chung. */
@@ -1206,6 +1228,24 @@ function PlainPanel({
             Căn / thay ảnh nhãn
           </button>
         )}
+        <BRow label="Mẫu có sẵn">
+          <select
+            aria-label="Chọn mẫu nhanh"
+            value=""
+            onChange={(e) => {
+              const pr = PLAIN_PRESETS[Number(e.target.value)];
+              if (e.target.value !== "" && pr) for (const [k, v] of Object.entries(pr.p)) onParam(info.id, k, v);
+            }}
+            className="h-6 w-full rounded-[5px] bg-slate-100 px-2 text-[11.5px] text-slate-800 hover:bg-slate-200"
+          >
+            <option value="">Chọn…</option>
+            {PLAIN_PRESETS.map((pr, i) => (
+              <option key={pr.name} value={i}>
+                {pr.name}
+              </option>
+            ))}
+          </select>
+        </BRow>
         <PropList fields={PLAIN_FIELDS} fx={fxPlain(physical)} values={info.values} onSet={(k, v) => onParam(info.id, k, v)} />
         <button type="button" onClick={() => onReset(info.id)} className={B_BTN}>
           Đặt lại
@@ -1254,7 +1294,7 @@ function MaterialInspector({
   onPlainReset: (id: number) => void;
   onAlign?: () => void;
   /** Chỉ admin, khi đang chỉnh một GLB nhập vào: chọn loại vật liệu sẽ ghi vào tệp xuất. */
-  adminKind?: { value: MatKind; onChange: (k: MatKind) => void };
+  adminKind?: { value: MatKind; onChange: (k: MatKind | "aluminum") => void };
 }) {
   if (!hasSelection || activeId === null) {
     return <p className="rounded-lg border border-dashed border-slate-300 px-3 py-5 text-center text-[12px] leading-5 text-slate-500">Chọn một thành phần trong Object ở trên để chỉnh vật liệu.</p>;
@@ -1262,14 +1302,15 @@ function MaterialInspector({
   // Chọn / đổi vật liệu: admin chọn đủ 4 loại (ghi vào tệp xuất); người dùng thường chỉ đổi nhựa <-> kính nếu được phép.
   const materialPick: { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void } | null = adminKind
     ? {
-        value: adminKind.value,
+        value: adminKind.value === "none" && plain && gnum(plain.values.metalness) >= 0.9 ? "aluminum" : adminKind.value,
         options: [
           { value: "none", label: "Cơ bản (nắp, nhãn...)" },
+          { value: "aluminum", label: "Nhôm" },
           { value: "plastic", label: "Nhựa" },
           { value: "glass", label: "Kính" },
           { value: "water", label: "Nước" },
         ],
-        onChange: (v) => adminKind.onChange(v as MatKind),
+        onChange: (v) => adminKind.onChange(v as MatKind | "aluminum"),
       }
     : tune?.canSwitch
       ? {
@@ -1548,6 +1589,7 @@ export function Studio3DUtility() {
   const adminRef = useRef<AdminSession | null>(null); // phiên nhập GLB (admin)
   const adminModelRef = useRef<StudioModel | null>(null);
   const adminUrlsRef = useRef<string[]>([]);
+  const adminPlainRef = useRef<Map<number, Record<string, PropVal>>>(new Map()); // giá trị vật liệu thường áp sau khi nạp lại (vd. chọn Nhôm cho vật liệu đang là Nhựa)
   const adminFreshRef = useRef<Set<number>>(new Set()); // vật liệu vừa đổi loại: đặt thông số mặc định sau khi nạp
   const adminSeqRef = useRef(0);
   const adminFileInput = useRef<HTMLInputElement>(null);
@@ -1843,6 +1885,15 @@ export function Studio3DUtility() {
           for (const e of tunesRef.current) {
             const ix = e.mat.userData.rvIndex;
             if (typeof ix === "number" && fresh.has(ix)) applyTune(e);
+          }
+        }
+        const pending = adminPlainRef.current;
+        if (pending.size) {
+          adminPlainRef.current = new Map();
+          for (const [id, vals] of pending) {
+            const pm = store.mats[id];
+            if (!pm) continue;
+            for (const [k, v] of Object.entries(vals)) setPlain(pm, k, v);
           }
         }
         setTunes(tunesRef.current.map(tuneInfo));
@@ -2782,6 +2833,20 @@ export function Studio3DUtility() {
     void commitAdmin({}, { [ix]: kind }, kind === "none" ? [] : [ix]);
   };
 
+  /** Admin chọn vật liệu cho một phần; "Nhôm" là vật liệu Cơ bản với bộ thông số kim loại. */
+  const pickAdminMaterial = (id: number, k: MatKind | "aluminum") => {
+    if (k !== "aluminum") {
+      changeMatKind(id, k);
+      return;
+    }
+    if (tunesRef.current.some((t) => t.id === id)) {
+      adminPlainRef.current.set(id, ALUMINUM);
+      changeMatKind(id, "none");
+      return;
+    }
+    for (const [key, v] of Object.entries(ALUMINUM)) changePlain(id, key, v);
+  };
+
   const importAdmin = async (files: File[]) => {
     const glbFile = files.find((f) => f.name.toLowerCase().endsWith(".glb"));
     if (!glbFile) {
@@ -3636,7 +3701,7 @@ export function Studio3DUtility() {
               onPlainParam={changePlain}
               onPlainReset={resetPlainOne}
               onAlign={activeMat !== null && labelMatIds.includes(activeMat) ? openLabelDialog : undefined}
-              adminKind={adminLoaded && activeMat !== null ? { value: tunes.find((t) => t.id === activeMat)?.kind ?? "none", onChange: (k) => changeMatKind(activeMat, k) } : undefined}
+              adminKind={adminLoaded && activeMat !== null ? { value: tunes.find((t) => t.id === activeMat)?.kind ?? "none", onChange: (k) => pickAdminMaterial(activeMat, k) } : undefined}
             />
           )}
 
