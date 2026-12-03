@@ -771,17 +771,17 @@ function BSwatch({ color, label, active, onClick }: { color: string; label: stri
   );
 }
 
-function BColorPick({ value, onChange, label }: { value: string; onChange: (hex: string) => void; label: string }) {
+function BColorPick({ value, onChange, label, alpha, onAlpha }: { value: string; onChange: (hex: string) => void; label: string; alpha?: number; onAlpha?: (a: number) => void }) {
   return (
-    <StudioColorSwatch value={value} onChange={onChange} label={label} fill={false} className="block h-5 w-5 overflow-hidden rounded-[4px] border border-slate-300 bg-[conic-gradient(red,yellow,lime,aqua,blue,magenta,red)]" />
+    <StudioColorSwatch value={value} onChange={onChange} label={label} alpha={alpha} onAlpha={onAlpha} fill={false} className="block h-5 w-5 overflow-hidden rounded-[4px] border border-slate-300 bg-[conic-gradient(red,yellow,lime,aqua,blue,magenta,red)]" />
   );
 }
 
 /** Ô màu duy nhất (bấm để mở bảng chọn màu), cùng kiểu với ô Base Color ở cột phải. */
-function BColorBox({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
+function BColorBox({ label, value, onChange, alpha, onAlpha }: { label: string; value: string; onChange: (hex: string) => void; alpha?: number; onAlpha?: (a: number) => void }) {
   return (
     <BRow label={label}>
-      <StudioColorSwatch value={value} onChange={onChange} label={label} className="block h-6 w-full min-w-0 overflow-hidden rounded-[5px] border border-slate-300" />
+      <StudioColorSwatch value={value} onChange={onChange} label={label} alpha={alpha} onAlpha={onAlpha} className="block h-6 w-full min-w-0 overflow-hidden rounded-[5px] border border-slate-300" />
     </BRow>
   );
 }
@@ -3147,7 +3147,13 @@ export function Studio3DUtility() {
                       onChange={(k) => changeTuneKind(selTune.id, k)}
                     />
                   )}
-                  <BColorBox label="Color" value={typeof selTune.params.color === "string" ? selTune.params.color : "#ffffff"} onChange={(h) => changeTuneParam(selTune.id, "color", h)} />
+                  <BColorBox
+                    label="Color"
+                    value={typeof selTune.params.color === "string" ? selTune.params.color : "#ffffff"}
+                    onChange={(h) => changeTuneParam(selTune.id, "color", h)}
+                    alpha={typeof selTune.params.opacity === "number" ? selTune.params.opacity : undefined}
+                    onAlpha={typeof selTune.params.opacity === "number" ? (a) => changeTuneParam(selTune.id, "opacity", Math.max(0.05, a)) : undefined}
+                  />
                 </BPanel>
                 <BPanel title="Adjust">
                   <TuneSliders
@@ -3224,7 +3230,13 @@ export function Studio3DUtility() {
             {!selTune && selPlain && (
               <>
                 <BPanel title="Color">
-                  <BColorBox label="Color" value={typeof selPlain.values.color === "string" ? selPlain.values.color : "#ffffff"} onChange={(h) => changePlain(selPlain.id, "color", h)} />
+                  <BColorBox
+                    label="Color"
+                    value={typeof selPlain.values.color === "string" ? selPlain.values.color : "#ffffff"}
+                    onChange={(h) => changePlain(selPlain.id, "color", h)}
+                    alpha={typeof selPlain.values.opacity === "number" ? selPlain.values.opacity : 1}
+                    onAlpha={(a) => changePlain(selPlain.id, "opacity", Math.max(0.05, a))}
+                  />
                 </BPanel>
                 <BPanel title="Adjust">
                   {PLAIN_FIELDS.filter((f) => plainKeys.includes(f.k) && (!f.when || f.when(selPlain.values as TuneParams))).map((f) => (
@@ -3609,7 +3621,19 @@ export function Studio3DUtility() {
                     {BG_COLORS.map((c) => (
                       <BSwatch key={c} color={c} label={c} active={!bgTransparent && bgHex.toLowerCase() === c} onClick={() => changeBg(c)} />
                     ))}
-                    <BColorPick value={bgHex} label="Màu khác" onChange={changeBg} />
+                    <BColorPick
+                      value={bgHex}
+                      label="Màu khác"
+                      onChange={(h) => {
+                        setBgHex(h);
+                        applyBackground(h, bgTransparent);
+                      }}
+                      alpha={bgTransparent ? 0 : 1}
+                      onAlpha={(a) => {
+                        const on = a < 0.5;
+                        if (on !== bgTransparent) changeTransparent(on);
+                      }}
+                    />
                   </div>
                 </BRow>
                 <BCheck label="Trong suốt" checked={bgTransparent} onChange={changeTransparent} />
