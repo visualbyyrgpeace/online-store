@@ -72,6 +72,7 @@ import {
   snapshotPlain,
   tuneInfo,
   type CapFinish,
+  type FieldDef,
   type LightState,
   type PlainInfo,
   type PlainValues,
@@ -79,6 +80,7 @@ import {
   type TuneEntry,
   type TuneInfo,
   type TuneKind,
+  type TuneParams,
 } from "@/lib/studio-3d-materials";
 import { STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
 import { GlbError, bakeMaterials, convertKinds, guessKinds, makeZip, packGlb, parseGlb, prepareImport, type GltfJson, type LiveMat, type MatKind, type ZipFile } from "@/lib/studio-3d-glb";
@@ -961,105 +963,222 @@ function TuneSliders({ info, keys, onParam }: { info: TuneInfo; keys: [string, s
   );
 }
 
+/* ---------- bảng thuộc tính vật liệu: MỘT danh sách dài, chỉ gom các thuộc tính liên quan ---------- */
+
+type PropVal = number | string | boolean;
+
+/** Một hiệu ứng thêm / gỡ được: gồm vài thuộc tính đi cùng nhau. */
+type Fx = {
+  id: string;
+  label: string;
+  keys: string[];
+  /** Giá trị đặt khi bấm "thêm". */
+  init: Record<string, PropVal>;
+  /** Giá trị đặt khi bấm "gỡ" (về trạng thái không có hiệu ứng). */
+  off: Record<string, PropVal>;
+  active: (get: (k: string) => unknown) => boolean;
+};
+
+const gnum = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const FX_COAT: Fx = { id: "coat", label: "Lớp bóng (clearcoat)", keys: ["clearcoat", "clearcoatRoughness"], init: { clearcoat: 0.6, clearcoatRoughness: 0.08 }, off: { clearcoat: 0, clearcoatRoughness: 0 }, active: (g) => gnum(g("clearcoat")) > 0 };
+const FX_SHEEN: Fx = { id: "sheen", label: "Sheen (bề mặt mềm)", keys: ["sheen"], init: { sheen: 0.5 }, off: { sheen: 0 }, active: (g) => gnum(g("sheen")) > 0 };
+const FX_TRANS_TUNE: Fx = { id: "trans", label: "Xuyên sáng (độ trong)", keys: ["transmission", "thickness", "absorb", "ior"], init: { transmission: 1 }, off: { transmission: 0 }, active: (g) => gnum(g("transmission")) > 0 };
+const FX_TRANS_PLAIN: Fx = { id: "trans", label: "Xuyên sáng (độ trong)", keys: ["transmission", "ior", "dispersion"], init: { transmission: 0.8 }, off: { transmission: 0 }, active: (g) => gnum(g("transmission")) > 0 };
+const FX_EMIT: Fx = {
+  id: "emit",
+  label: "Phát sáng",
+  keys: ["emissive", "emissiveIntensity"],
+  init: { emissive: "#ffffff", emissiveIntensity: 1 },
+  off: { emissive: "#000000", emissiveIntensity: 1 },
+  active: (g) => typeof g("emissive") === "string" && String(g("emissive")).toLowerCase() !== "#000000",
+};
+const FX_DISP: Fx = { id: "disp", label: "Tán sắc", keys: ["dispersion"], init: { dispersion: 1 }, off: { dispersion: 0 }, active: (g) => gnum(g("dispersion")) > 0 };
+const FX_DEEP: Fx = { id: "deep", label: "Màu chỗ dày", keys: ["deepColor", "deepSat"], init: { deepSat: 0.3 }, off: { deepSat: 0, deepColor: "" }, active: (g) => gnum(g("deepSat")) > 0 || (typeof g("deepColor") === "string" && g("deepColor") !== "") };
+const FX_TURB: Fx = { id: "turb", label: "Độ đục (tán xạ)", keys: ["turbidity", "scatterColor"], init: { turbidity: 0.3 }, off: { turbidity: 0, scatterColor: "" }, active: (g) => gnum(g("turbidity")) > 0 };
+const FX_CHORD: Fx = { id: "chord", label: "Độ sâu theo đường đi", keys: ["chord"], init: { chord: 0.3 }, off: { chord: 0 }, active: (g) => gnum(g("chord")) > 0 };
+const FX_SURF: Fx = { id: "surf", label: "Lớp mặt bóng", keys: ["surface"], init: { surface: 0.5 }, off: { surface: 0 }, active: (g) => gnum(g("surface")) > 0 };
+
+const FX_TUNE: Record<TuneKind, Fx[]> = {
+  plastic: [FX_COAT, FX_SHEEN, FX_TRANS_TUNE],
+  glass: [FX_DISP],
+  water: [FX_DEEP, FX_TURB, FX_CHORD, FX_SURF],
+};
+const fxPlain = (physical: boolean): Fx[] => (physical ? [FX_COAT, FX_SHEEN, FX_TRANS_PLAIN, FX_EMIT] : [FX_EMIT]);
+
+/** Gom các nhóm cũ (theo từng loại vật liệu) về vài nhóm chung. */
+const UNIFIED_GROUP: Record<string, string> = {
+  "Màu và bề mặt": "Màu và bề mặt",
+  Màu: "Màu và bề mặt",
+  "Màu cơ bản": "Màu và bề mặt",
+  "Bề mặt": "Màu và bề mặt",
+  "Độ trong": "Độ trong và khúc xạ",
+  "Khúc xạ": "Độ trong và khúc xạ",
+  "Màu chỗ dày": "Độ trong và khúc xạ",
+  "Độ đục và chiều sâu": "Độ trong và khúc xạ",
+};
+
+/** Tiêu đề phẳng của một cụm thuộc tính (không thu gọn), có nút gỡ nếu là hiệu ứng. */
+function PropSection({ title, onRemove, children }: { title: string; onRemove?: () => void; children: ReactNode }) {
+  return (
+    <section>
+      <div className="mb-1 flex h-5 items-center justify-between border-b border-slate-100 text-[11px] font-semibold text-slate-500">
+        <span className="truncate">{title}</span>
+        {onRemove && (
+          <button type="button" onClick={onRemove} aria-label={`Gỡ ${title}`} title="Gỡ hiệu ứng này" className="grid h-5 w-5 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-900">
+            <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        )}
+      </div>
+      <div className="space-y-1.5">{children}</div>
+    </section>
+  );
+}
+
+function PropField({ f, values, onSet }: { f: FieldDef; values: Record<string, unknown>; onSet: (k: string, v: PropVal) => void }) {
+  if (f.type === "color") {
+    const raw = typeof values[f.k] === "string" ? (values[f.k] as string) : "";
+    const isAuto = !!f.auto && raw === "";
+    const fallback = typeof values.color === "string" ? (values.color as string) : "#ffffff";
+    const hex = raw || fallback;
+    return (
+      <BRow label={f.label}>
+        <div className="flex items-center gap-1">
+          {f.auto && (
+            <button type="button" onClick={() => onSet(f.k, isAuto ? hex : "")} className={`${B_BTN} flex-1`}>
+              {isAuto ? "Tự động" : "Về tự động"}
+            </button>
+          )}
+          {!isAuto && (
+            <label title={f.label} style={{ backgroundColor: hex }} className="relative block h-6 min-w-0 flex-1 cursor-pointer overflow-hidden rounded-[5px] border border-slate-300">
+              <span className="sr-only">{f.label}</span>
+              <input type="color" value={hex} onChange={(e) => onSet(f.k, e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+            </label>
+          )}
+        </div>
+      </BRow>
+    );
+  }
+  if (f.type === "check") return <BCheck label={f.label} checked={!!values[f.k]} onChange={(v) => onSet(f.k, v)} />;
+  const step = f.step ?? 0.01;
+  const val = typeof values[f.k] === "number" ? (values[f.k] as number) : (f.min ?? 0);
+  return <BSlider label={f.label} value={val} min={f.min ?? 0} max={f.max ?? 1} step={step} display={fmt(val, step)} onChange={(v) => onSet(f.k, v)} />;
+}
+
+/**
+ * Toàn bộ thuộc tính của một vật liệu trong MỘT danh sách dài: cụm nền (màu và bề mặt, độ trong...)
+ * rồi tới các hiệu ứng đã thêm. Hiệu ứng chưa dùng nằm trong ô "Thêm hiệu ứng".
+ */
+function PropList({ fields, fx, values, onSet, children }: { fields: FieldDef[]; fx: Fx[]; values: Record<string, unknown>; onSet: (k: string, v: PropVal) => void; children?: ReactNode }) {
+  const get = (k: string) => values[k];
+  const visible = fields.filter((f) => !f.when || f.when(values as TuneParams));
+  const fxKeys = new Set(fx.flatMap((e) => e.keys));
+  const base = visible.filter((f) => !fxKeys.has(f.k));
+  const groups = [...new Set(base.map((f) => UNIFIED_GROUP[f.group] ?? f.group))];
+  const active = fx.filter((e) => e.active(get));
+  const idle = fx.filter((e) => !e.active(get));
+  return (
+    <div className="space-y-2.5">
+      {idle.length > 0 && (
+        <BRow label="Thêm hiệu ứng">
+          <select
+            aria-label="Thêm hiệu ứng"
+            value=""
+            onChange={(e) => {
+              const x = idle.find((i) => i.id === e.target.value);
+              if (x) for (const [k, v] of Object.entries(x.init)) onSet(k, v);
+            }}
+            className="h-6 w-full rounded-[5px] bg-slate-100 px-2 text-[11.5px] text-slate-800 hover:bg-slate-200"
+          >
+            <option value="">＋ Chọn…</option>
+            {idle.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.label}
+              </option>
+            ))}
+          </select>
+        </BRow>
+      )}
+      {groups.map((g) => (
+        <PropSection key={g} title={g}>
+          {base
+            .filter((f) => (UNIFIED_GROUP[f.group] ?? f.group) === g)
+            .map((f) => (
+              <PropField key={f.k} f={f} values={values} onSet={onSet} />
+            ))}
+        </PropSection>
+      ))}
+      {active.map((e) => (
+        <PropSection
+          key={e.id}
+          title={e.label}
+          onRemove={() => {
+            for (const [k, v] of Object.entries(e.off)) onSet(k, v);
+          }}
+        >
+          {visible
+            .filter((f) => e.keys.includes(f.k))
+            .map((f) => (
+              <PropField key={f.k} f={f} values={values} onSet={onSet} />
+            ))}
+        </PropSection>
+      ))}
+      {children}
+    </div>
+  );
+}
+
 function TunePanel({
   info,
   onParam,
   onOver,
-  onKind,
   onPreset,
   onReset,
 }: {
   info: TuneInfo;
   onParam: (id: number, k: string, v: number | string | boolean) => void;
   onOver: (id: number, k: string, v: number) => void;
-  onKind: (id: number, kind: TuneKind) => void;
   onPreset: (id: number, index: number) => void;
   onReset: (id: number) => void;
 }) {
-  const fields = TUNE_FIELDS[info.kind].filter((f) => !f.when || f.when(info.params));
-  const groups = [...new Set(fields.map((f) => f.group))];
   const presets = TUNE_PRESETS[info.kind];
   const extra = extraOverFields(info.kind);
   return (
-    <BPanel title={info.name} aside={<span className="shrink-0 rounded bg-slate-100 px-1.5 py-px text-[10.5px] font-normal text-slate-600">{KIND_LABEL[info.kind]}</span>}>
-      {info.canSwitch && (
-        <BSeg
-          label="Chất liệu"
-          value={info.kind}
-          options={(["plastic", "glass"] as const).map((k) => ({ value: k as TuneKind, label: KIND_LABEL[k] }))}
-          onChange={(k) => onKind(info.id, k)}
-        />
-      )}
-
-      <BRow label="Mẫu có sẵn">
-        <select
-          aria-label="Chọn mẫu nhanh"
-          value=""
-          onChange={(e) => {
-            if (e.target.value !== "") onPreset(info.id, Number(e.target.value));
-          }}
-          className="h-6 w-full rounded-[5px] bg-slate-100 px-2 text-[11.5px] text-slate-800 hover:bg-slate-200"
-        >
-          <option value="">Chọn…</option>
-          {presets.map((pr, i) => (
-            <option key={pr.name} value={i}>
-              {pr.name}
-            </option>
-          ))}
-        </select>
-      </BRow>
-
-      {groups.map((g, gi) => (
-        <BPanel key={g} title={g} nested defaultOpen={gi === 0}>
-          {fields
-            .filter((f) => f.group === g)
-            .map((f) => {
-              if (f.type === "color") {
-                const raw = typeof info.params[f.k] === "string" ? (info.params[f.k] as string) : "";
-                const isAuto = !!f.auto && raw === "";
-                const fallback = typeof info.params.color === "string" ? (info.params.color as string) : "#ffffff";
-                const hex = raw || fallback;
-                return (
-                  <BRow key={f.k} label={f.label}>
-                    <div className="flex items-center gap-1">
-                      {f.auto && (
-                        <button type="button" onClick={() => onParam(info.id, f.k, isAuto ? hex : "")} className={`${B_BTN} flex-1`}>
-                          {isAuto ? "Tự động" : "Về tự động"}
-                        </button>
-                      )}
-                      {!isAuto && (
-                        <label title={f.label} style={{ backgroundColor: hex }} className="relative block h-6 min-w-0 flex-1 cursor-pointer overflow-hidden rounded-[5px] border border-slate-300">
-                          <span className="sr-only">{f.label}</span>
-                          <input type="color" value={hex} onChange={(e) => onParam(info.id, f.k, e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-                        </label>
-                      )}
-                    </div>
-                  </BRow>
-                );
-              }
-              if (f.type === "check") {
-                return <BCheck key={f.k} label={f.label} checked={!!info.params[f.k]} onChange={(v) => onParam(info.id, f.k, v)} />;
-              }
-              const step = f.step ?? 0.01;
-              const val = typeof info.params[f.k] === "number" ? (info.params[f.k] as number) : (f.min ?? 0);
-              return <BSlider key={f.k} label={f.label} value={val} min={f.min ?? 0} max={f.max ?? 1} step={step} display={fmt(val, step)} onChange={(v) => onParam(info.id, f.k, v)} />;
-            })}
-        </BPanel>
-      ))}
-
-      {extra.length > 0 && (
-        <BPanel title="Thuộc tính chung" nested defaultOpen={false}>
-          {extra.map((f) => {
-            const step = f.step ?? 0.01;
-            const val = info.over[f.k] ?? info.live[f.k] ?? f.min ?? 0;
-            return <BSlider key={f.k} label={f.label} value={val} min={f.min ?? 0} max={f.max ?? 1} step={step} display={fmt(val, step)} onChange={(v) => onOver(info.id, f.k, v)} />;
-          })}
-        </BPanel>
-      )}
-
-      <button type="button" onClick={() => onReset(info.id)} className={B_BTN}>
-        Đặt lại
-      </button>
+    <BPanel title={info.name}>
+      <div className="space-y-2.5">
+        <BRow label="Mẫu có sẵn">
+          <select
+            aria-label="Chọn mẫu nhanh"
+            value=""
+            onChange={(e) => {
+              if (e.target.value !== "") onPreset(info.id, Number(e.target.value));
+            }}
+            className="h-6 w-full rounded-[5px] bg-slate-100 px-2 text-[11.5px] text-slate-800 hover:bg-slate-200"
+          >
+            <option value="">Chọn…</option>
+            {presets.map((pr, i) => (
+              <option key={pr.name} value={i}>
+                {pr.name}
+              </option>
+            ))}
+          </select>
+        </BRow>
+        <PropList fields={TUNE_FIELDS[info.kind]} fx={FX_TUNE[info.kind]} values={info.params} onSet={(k, v) => onParam(info.id, k, v)}>
+          {extra.length > 0 && (
+            <PropSection title="Thuộc tính chung">
+              {extra.map((f) => {
+                const step = f.step ?? 0.01;
+                const val = info.over[f.k] ?? info.live[f.k] ?? f.min ?? 0;
+                return <BSlider key={f.k} label={f.label} value={val} min={f.min ?? 0} max={f.max ?? 1} step={step} display={fmt(val, step)} onChange={(v) => onOver(info.id, f.k, v)} />;
+              })}
+            </PropSection>
+          )}
+        </PropList>
+        <button type="button" onClick={() => onReset(info.id)} className={B_BTN}>
+          Đặt lại
+        </button>
+      </div>
     </BPanel>
   );
 }
@@ -1078,44 +1197,20 @@ function PlainPanel({
   onAlign?: () => void;
 }) {
   const physical = info.values.physical === true;
-  const fields = PLAIN_FIELDS.filter((f) => !f.when || f.when(info.values));
-  const groups = [...new Set(fields.map((f) => f.group))];
   return (
-    <BPanel title={info.name} aside={<span className="shrink-0 rounded bg-slate-100 px-1.5 py-px text-[10.5px] font-normal text-slate-600">{physical ? "Physical" : "Cơ bản"}</span>}>
-      {!physical && <p className="text-[11px] leading-4 text-slate-400">Vật liệu cơ bản: chưa có lớp bóng, sheen và xuyên sáng.</p>}
-      {onAlign && (
-        <button type="button" onClick={onAlign} className={B_BTN}>
-          Căn / thay ảnh nhãn
+    <BPanel title={info.name}>
+      <div className="space-y-2.5">
+        {!physical && <p className="text-[11px] leading-4 text-slate-400">Vật liệu cơ bản: chưa có lớp bóng, sheen và xuyên sáng.</p>}
+        {onAlign && (
+          <button type="button" onClick={onAlign} className={B_BTN}>
+            Căn / thay ảnh nhãn
+          </button>
+        )}
+        <PropList fields={PLAIN_FIELDS} fx={fxPlain(physical)} values={info.values} onSet={(k, v) => onParam(info.id, k, v)} />
+        <button type="button" onClick={() => onReset(info.id)} className={B_BTN}>
+          Đặt lại
         </button>
-      )}
-      {groups.map((g, gi) => (
-        <BPanel key={g} title={g} nested defaultOpen={gi === 0}>
-          {fields
-            .filter((f) => f.group === g)
-            .map((f) => {
-              if (f.type === "color") {
-                const hex = typeof info.values[f.k] === "string" ? (info.values[f.k] as string) : "#ffffff";
-                return (
-                  <BRow key={f.k} label={f.label}>
-                    <label title={f.label} style={{ backgroundColor: hex }} className="relative block h-6 w-full cursor-pointer overflow-hidden rounded-[5px] border border-slate-300">
-                      <span className="sr-only">{f.label}</span>
-                      <input type="color" value={hex} onChange={(e) => onParam(info.id, f.k, e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-                    </label>
-                  </BRow>
-                );
-              }
-              if (f.type === "check") {
-                return <BCheck key={f.k} label={f.label} checked={!!info.values[f.k]} onChange={(v) => onParam(info.id, f.k, v)} />;
-              }
-              const step = f.step ?? 0.01;
-              const val = typeof info.values[f.k] === "number" ? (info.values[f.k] as number) : (f.min ?? 0);
-              return <BSlider key={f.k} label={f.label} value={val} min={f.min ?? 0} max={f.max ?? 1} step={step} display={fmt(val, step)} onChange={(v) => onParam(info.id, f.k, v)} />;
-            })}
-        </BPanel>
-      ))}
-      <button type="button" onClick={() => onReset(info.id)} className={B_BTN}>
-        Đặt lại
-      </button>
+      </div>
     </BPanel>
   );
 }
@@ -1164,21 +1259,41 @@ function MaterialInspector({
   if (!hasSelection || activeId === null) {
     return <p className="rounded-lg border border-dashed border-slate-300 px-3 py-5 text-center text-[12px] leading-5 text-slate-500">Chọn một thành phần trong Object ở trên để chỉnh vật liệu.</p>;
   }
+  // Chọn / đổi vật liệu: admin chọn đủ 4 loại (ghi vào tệp xuất); người dùng thường chỉ đổi nhựa <-> kính nếu được phép.
+  const materialPick: { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void } | null = adminKind
+    ? {
+        value: adminKind.value,
+        options: [
+          { value: "none", label: "Cơ bản (nắp, nhãn...)" },
+          { value: "plastic", label: "Nhựa" },
+          { value: "glass", label: "Kính" },
+          { value: "water", label: "Nước" },
+        ],
+        onChange: (v) => adminKind.onChange(v as MatKind),
+      }
+    : tune?.canSwitch
+      ? {
+          value: tune.kind,
+          options: [
+            { value: "plastic", label: KIND_LABEL.plastic },
+            { value: "glass", label: KIND_LABEL.glass },
+          ],
+          onChange: (v) => onTuneKind(tune.id, v as TuneKind),
+        }
+      : null;
   return (
     <>
-      {adminKind && (
+      {materialPick && (
         <div className="mb-2">
-          <BSeg
-            label="Loại (xuất)"
-            value={adminKind.value}
-            options={[
-              { value: "none" as MatKind, label: "Cơ bản", title: "Vật liệu thường (nắp, nhãn...)" },
-              { value: "plastic" as MatKind, label: "Nhựa" },
-              { value: "glass" as MatKind, label: "Kính" },
-              { value: "water" as MatKind, label: "Nước" },
-            ]}
-            onChange={adminKind.onChange}
-          />
+          <BRow label="Vật liệu">
+            <select aria-label="Vật liệu" value={materialPick.value} onChange={(e) => materialPick.onChange(e.target.value)} className={B_INPUT}>
+              {materialPick.options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </BRow>
         </div>
       )}
       {matIds.length > 1 && (
@@ -1187,7 +1302,7 @@ function MaterialInspector({
         </div>
       )}
       {tune ? (
-        <TunePanel key={tune.id} info={tune} onParam={onTuneParam} onOver={onTuneOver} onKind={onTuneKind} onPreset={onTunePreset} onReset={onTuneReset} />
+        <TunePanel key={tune.id} info={tune} onParam={onTuneParam} onOver={onTuneOver} onPreset={onTunePreset} onReset={onTuneReset} />
       ) : plain ? (
         <PlainPanel key={plain.id} info={plain} onParam={onPlainParam} onReset={onPlainReset} onAlign={onAlign} />
       ) : null}
@@ -2724,7 +2839,7 @@ export function Studio3DUtility() {
       syncAdminInfo();
       setTab("model");
       const found = Object.values(guessed).length;
-      say(found ? "Đã mở GLB và tự đoán loại vật liệu (thân là nhựa, nước là nước). Chọn phần trong Object để đổi lại hoặc chỉnh." : "Đã mở GLB. Chọn từng phần trong Object, đặt \"Loại (xuất)\" ở tab Vật liệu để có bảng Nhựa / Kính / Nước.");
+      say(found ? "Đã mở GLB và tự đoán loại vật liệu (thân là nhựa, nước là nước). Chọn phần trong Object để đổi lại hoặc chỉnh." : "Đã mở GLB. Chọn từng phần trong Object, chọn \"Vật liệu\" ở tab Vật liệu để có bảng Nhựa / Kính / Nước.");
     } catch (e) {
       console.error(e);
       say(e instanceof GlbError ? e.message : "Không mở được tệp GLB này.");
@@ -3317,7 +3432,7 @@ export function Studio3DUtility() {
                   if (list.length) void importAdmin(list);
                 }}
               />
-              <p className="text-[11px] leading-4 text-slate-500">Mở tệp .glb thô, đặt loại vật liệu cho từng phần ở Object, chỉnh xong thì xuất gói để đưa lên web. Chọn kèm config.json (nếu có) để mở lại gói đã xuất.</p>
+              <p className="text-[11px] leading-4 text-slate-500">Mở tệp .glb thô, chọn vật liệu cho từng phần ở Object, chỉnh xong thì xuất gói để đưa lên web. Chọn kèm config.json (nếu có) để mở lại gói đã xuất.</p>
               <button type="button" disabled={adminBusy || phase === "loading"} onClick={() => adminFileInput.current?.click()} className={B_BTN}>
                 {adminInfo ? "Nhập tệp GLB khác" : "Chọn tệp .glb"}
               </button>
@@ -3420,7 +3535,7 @@ export function Studio3DUtility() {
                         </div>
                       </BRow>
                       <p className="text-[11px] leading-4 text-slate-500">Khung UV (SVG) sẽ nằm trong gói zip (uv.svg) và hiện đè lên khung Căn nhãn cho mọi người dùng chai này.</p>
-                      <p className="text-[11px] leading-4 text-slate-500">Muốn có bảng Thân (Body) hoặc Nước (Water): chọn phần đó trong Object, mở tab Vật liệu rồi đặt &quot;Loại (xuất)&quot; thành Nhựa / Kính / Nước.</p>
+                      <p className="text-[11px] leading-4 text-slate-500">Muốn có bảng Thân (Body) hoặc Nước (Water): chọn phần đó trong Object, mở tab Vật liệu rồi chọn &quot;Vật liệu&quot; là Nhựa / Kính / Nước.</p>
                       {adminInfo.sizeMb > 25 && <p className="text-[11px] leading-4 text-slate-500">Tệp nặng hơn 25 MB: web sẽ tải chậm. Nên giảm kích thước ảnh nhúng hoặc số mặt.</p>}
                       <button type="button" disabled={adminBusy || phase === "loading"} onClick={() => void exportAdmin()} className="inline-flex h-7 w-full items-center justify-center rounded-[5px] bg-black px-2 text-[12px] font-medium text-white transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-40">
                         {adminBusy ? "Đang xử lý..." : "Xuất gói chai (.zip)"}
