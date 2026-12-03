@@ -401,7 +401,7 @@ export function buildTunes(v: Viewer, store: PartStore, cfg: Record<string, unkn
 function modelScaleOf(e: TuneEntry): number {
   const mw = (e.meshes[0]?.o as unknown as { matrixWorld?: { elements?: ArrayLike<number> } } | undefined)?.matrixWorld?.elements;
   if (!mw || mw.length < 11) return 1;
-  const len = (i: number) => Math.hypot(mw[i], mw[i + 1], mw[i + 2]);
+  const len = (i: number) => Math.hypot(mw[i] ?? 0, mw[i + 1] ?? 0, mw[i + 2] ?? 0);
   const s = (len(0) + len(4) + len(8)) / 3;
   return Number.isFinite(s) && s > 0 ? s : 1;
 }
