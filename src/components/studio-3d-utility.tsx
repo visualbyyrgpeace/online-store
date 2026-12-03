@@ -120,10 +120,6 @@ import {
 
 const btn =
   "inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-800 transition hover:border-slate-900 disabled:cursor-not-allowed disabled:opacity-50";
-const ctl =
-  "inline-flex h-8 w-full min-w-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 transition hover:border-slate-900 disabled:cursor-not-allowed disabled:opacity-40";
-const ctlPrimary =
-  "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-black px-4 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300";
 const btnPrimary =
   "inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-black px-4 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300";
 
@@ -591,32 +587,7 @@ function LabelPlacer({
 }
 
 
-const WATER_COLORS = [
-  { name: "Clear water", hex: "#bfe6ff" },
-  { name: "Orange", hex: "#ff9f1c" },
-  { name: "Lemon", hex: "#e8f26a" },
-  { name: "Watermelon", hex: "#ff5a6e" },
-  { name: "Grape", hex: "#7b3fa0" },
-  { name: "Peach tea", hex: "#f4a261" },
-  { name: "Black tea", hex: "#b5651d" },
-  { name: "Coffee", hex: "#4b2e1e" },
-  { name: "Mint", hex: "#6fe0b1" },
-  { name: "Blueberry", hex: "#3b5bdb" },
-];
-
 const BG_COLORS = ["#ffffff", "#e9e9ec", "#f5efe6", "#dfe9f3", "#fde7e0", "#1f2937"];
-
-const CAP_COLORS = [
-  { name: "Black", hex: "#111827" },
-  { name: "White", hex: "#f8fafc" },
-  { name: "Silver", hex: "#cbd5e1" },
-  { name: "Red", hex: "#dc2626" },
-  { name: "Orange", hex: "#f97316" },
-  { name: "Yellow", hex: "#facc15" },
-  { name: "Green", hex: "#16a34a" },
-  { name: "Blue", hex: "#2563eb" },
-  { name: "Pink", hex: "#ec4899" },
-];
 
 const VIEWS: { id: ViewName; label: string }[] = [
   { id: "front", label: "Trước" },
@@ -624,136 +595,6 @@ const VIEWS: { id: ViewName; label: string }[] = [
   { id: "back", label: "Sau" },
   { id: "top", label: "Trên" },
 ];
-
-function Check({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="h-3.5 w-3.5 accent-black" />
-      {label}
-    </label>
-  );
-}
-
-function Slider({
-  label,
-  value,
-  min,
-  max,
-  step,
-  display,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  display: string;
-  onChange: (v: number) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <label className="block">
-      <span className="flex items-center justify-between gap-3 text-xs font-medium text-slate-600">
-        <span>{label}</span>
-        <span className="tabular-nums text-slate-400">{display}</span>
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="mt-1 h-1 w-full cursor-pointer accent-black disabled:cursor-not-allowed disabled:opacity-40"
-      />
-    </label>
-  );
-}
-
-function Swatch({
-  color,
-  label,
-  active,
-  onClick,
-}: {
-  color: string;
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      aria-pressed={active}
-      onClick={onClick}
-      className={`h-6 w-6 rounded-full border-2 transition hover:scale-110 ${
-        active ? "border-black ring-2 ring-black/20" : "border-white shadow-[0_0_0_1px_rgb(203_213_225)]"
-      }`}
-      style={{ background: color }}
-    />
-  );
-}
-
-function ColorPick({ value, onChange, label }: { value: string; onChange: (hex: string) => void; label: string }) {
-  return (
-    <label
-      title={label}
-      className="relative grid h-6 w-6 cursor-pointer place-items-center overflow-hidden rounded-full border border-slate-300 bg-[conic-gradient(red,yellow,lime,aqua,blue,magenta,red)]"
-    >
-      <span className="sr-only">{label}</span>
-      <input
-        type="color"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-      />
-    </label>
-  );
-}
-
-/** Nhóm nút chọn một trong vài giá trị (thay cho các bộ radio lặp lại). */
-function Segmented<T extends string | number>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: { value: T; label: string; disabled?: boolean; title?: string }[];
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className="grid rounded-lg bg-slate-100 p-0.5"
-      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
-    >
-      {options.map((o) => (
-        <button
-          key={String(o.value)}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          disabled={o.disabled}
-          title={o.title}
-          onClick={() => onChange(o.value)}
-          className={`rounded-md px-1.5 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
-            value === o.value ? "bg-white text-slate-950 shadow-sm" : "text-slate-500 hover:text-slate-900"
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /* ===== NHẬP GLB MỚI (chỉ admin) ===== */
 
@@ -938,18 +779,43 @@ function BColorPick({ value, onChange, label }: { value: string; onChange: (hex:
   );
 }
 
+/** Ô màu duy nhất (bấm để mở bảng chọn màu), cùng kiểu với ô Base Color ở cột phải. */
+function BColorBox({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
+  return (
+    <BRow label={label}>
+      <label title={label} style={{ backgroundColor: value }} className="relative block h-6 min-w-0 cursor-pointer overflow-hidden rounded-[5px] border border-slate-300">
+        <span className="sr-only">{label}</span>
+        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+      </label>
+    </BRow>
+  );
+}
+
+/** Dãy tab ngang chiếm hết chiều rộng (Water / Body / Cap / Label). */
+function BTabs<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div role="tablist" aria-label={label} className="flex gap-px">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="tab"
+          aria-selected={value === o.id}
+          onClick={() => onChange(o.id)}
+          className={`h-6 min-w-0 flex-1 truncate px-1.5 text-[11.5px] transition first:rounded-l-[5px] last:rounded-r-[5px] focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60 ${
+            value === o.id ? "bg-black text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /* ---------- bảng chỉnh sâu một vật liệu (nước / nhựa / thủy tinh) ---------- */
 
 const fmt = (v: number, step: number) => v.toFixed(step < 0.01 ? 3 : step < 0.1 ? 2 : 1);
-
-const BODY_COLORS = [
-  { name: "Clear", hex: "#ffffff" },
-  { name: "Blue", hex: "#2f6fe0" },
-  { name: "Green", hex: "#16a34a" },
-  { name: "Amber", hex: "#d9822b" },
-  { name: "Red", hex: "#dc2626" },
-  { name: "Black", hex: "#111827" },
-];
 
 /** Vài thanh trượt cơ bản của một vật liệu (lấy khoảng giá trị từ bảng TUNE_FIELDS). */
 function TuneSliders({ info, keys, onParam }: { info: TuneInfo; keys: [string, string][]; onParam: (id: number, k: string, v: number | string | boolean) => void }) {
@@ -960,7 +826,7 @@ function TuneSliders({ info, keys, onParam }: { info: TuneInfo; keys: [string, s
         if (!f || f.type !== "range") return null;
         const step = f.step ?? 0.01;
         const val = typeof info.params[k] === "number" ? (info.params[k] as number) : (f.min ?? 0);
-        return <Slider key={k} label={label} value={val} min={f.min ?? 0} max={f.max ?? 1} step={step} display={fmt(val, step)} onChange={(v) => onParam(info.id, k, v)} />;
+        return <BSlider key={k} label={label} value={val} min={f.min ?? 0} max={f.max ?? 1} step={step} display={fmt(val, step)} onChange={(v) => onParam(info.id, k, v)} />;
       })}
     </>
   );
@@ -1612,9 +1478,9 @@ export function Studio3DUtility() {
   const [hasLabel, setHasLabel] = useState(false);
   const [waterHex, setWaterHex] = useState("#bfe6ff");
   const [waterDensity, setWaterDensity] = useState(0.5);
-  const [waterTouched, setWaterTouched] = useState(false);
+  const [, setWaterTouched] = useState(false);
   const [capHex, setCapHex] = useState("#111827");
-  const [capTouched, setCapTouched] = useState(false);
+  const [, setCapTouched] = useState(false);
   const [capFinish, setCapFinish] = useState<CapFinish>(DEFAULT_CAP_FINISH);
 
   // Thư viện vật liệu (Admin chỉnh sẵn, mọi người chọn nhanh)
@@ -3077,83 +2943,58 @@ export function Studio3DUtility() {
   const libCats: PresetCategory[] = curMat === "water" ? ["water"] : curMat === "cap" ? ["cap"] : ["plastic", "glass"];
 
   const presetsBlock = (
-    <details className="group border-t border-slate-100 pt-3">
-      <summary className="flex cursor-pointer list-none items-center justify-between text-[11px] font-medium text-slate-500 hover:text-slate-900 [&::-webkit-details-marker]:hidden">
-        Presets
-        <svg viewBox="0 0 24 24" className="h-4 w-4 transition group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="m6 9 6 6 6-6" />
-        </svg>
-      </summary>
-      <div className="mt-3">
-        <PresetLibrary
-          ready={ready}
-          isAdmin={studioAdmin}
-          status={presetStatus}
-          presets={presets}
-          category={libCat}
-          cats={libCats}
-          onCategory={setPresetCat}
-          available={{
-            water: hasWater,
-            plastic: tunes.some((t) => t.canSwitch),
-            glass: tunes.some((t) => t.canSwitch),
-            cap: hasCap,
-          }}
-          activeId={activePreset[libCat] ?? null}
-          onApply={applyPreset}
-          onSave={savePreset}
-          onRename={renamePreset}
-          onDelete={removePreset}
-          onRetry={() => void loadPresets()}
-        />
-      </div>
-    </details>
+    <BPanel title="Presets" defaultOpen={false}>
+      <PresetLibrary
+        ready={ready}
+        isAdmin={studioAdmin}
+        status={presetStatus}
+        presets={presets}
+        category={libCat}
+        cats={libCats}
+        onCategory={setPresetCat}
+        available={{
+          water: hasWater,
+          plastic: tunes.some((t) => t.canSwitch),
+          glass: tunes.some((t) => t.canSwitch),
+          cap: hasCap,
+        }}
+        activeId={activePreset[libCat] ?? null}
+        onApply={applyPreset}
+        onSave={savePreset}
+        onRename={renamePreset}
+        onDelete={removePreset}
+        onRetry={() => void loadPresets()}
+      />
+    </BPanel>
   );
 
-  const swatchRow = (items: { name: string; hex: string }[], isActive: (hex: string) => boolean, pick: (hex: string) => void, value: string) => (
-    <div className="flex flex-wrap items-center gap-2">
-      {items.map((c) => (
-        <Swatch key={c.hex} color={c.hex} label={c.name} active={isActive(c.hex)} onClick={() => pick(c.hex)} />
-      ))}
-      <ColorPick value={value} label="Custom color" onChange={pick} />
-    </div>
-  );
+  const B_BTN_DARK = "bg-black text-white hover:bg-slate-700 disabled:bg-slate-300";
 
   const materialsPanel = (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <div className="shrink-0 px-3 pb-2 pt-3 lg:block">
-        <h2 className="text-sm font-semibold tracking-tight text-slate-900">Material settings</h2>
+      <div className="shrink-0 px-2.5 pb-0 pt-2.5">
+        <div className="flex h-8 items-center gap-2 rounded-lg bg-slate-100 px-2.5 text-[12px] text-slate-900">
+          <LayersIcon className="h-4 w-4 shrink-0 text-slate-500" />
+          <h2 className="truncate font-medium">Material settings</h2>
+        </div>
       </div>
       {!ready || matTabs.length === 0 ? (
         <div className="mx-auto mt-6 h-1 w-16 animate-pulse rounded-full bg-slate-200" aria-label="Loading" />
       ) : (
         <>
-          <div role="tablist" aria-label="Material part" className="mx-3 grid shrink-0 gap-0.5 rounded-xl bg-slate-100 p-0.5" style={{ gridTemplateColumns: `repeat(${matTabs.length}, minmax(0, 1fr))` }}>
-            {matTabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={curMat === t.id}
-                onClick={() => setMatTab(t.id)}
-                className={`h-8 rounded-[10px] text-xs font-medium transition ${curMat === t.id ? "bg-white text-slate-950 shadow-sm" : "text-slate-500 hover:text-slate-900"}`}
-              >
-                {t.label}
-              </button>
-            ))}
+          <div className="shrink-0 px-2.5 pt-2">
+            <BTabs label="Material part" value={curMat ?? matTabs[0]?.id ?? "water"} options={matTabs} onChange={setMatTab} />
           </div>
 
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-4 pt-4 [scrollbar-width:thin]">
+          <div className="min-h-0 flex-1 overflow-y-auto p-2.5 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
             {curMat === "water" && (
               <>
-                <div className="space-y-3">
-                  <p className="text-[11px] font-medium text-slate-400">Color</p>
-                  {swatchRow(WATER_COLORS, (h) => waterTouched && waterHex.toLowerCase() === h, (h) => changeWater(h, waterDensity), waterHex)}
-                  <Slider label="Intensity" value={waterDensity} min={0} max={1} step={0.01} display={waterDensity === 0.5 ? "Default" : `${Math.round(waterDensity * 100)}%`} onChange={(d) => changeWater(waterHex, d)} />
-                </div>
+                <BPanel title="Color">
+                  <BColorBox label="Color" value={waterHex} onChange={(h) => changeWater(h, waterDensity)} />
+                  <BSlider label="Intensity" value={waterDensity} min={0} max={1} step={0.01} display={waterDensity === 0.5 ? "Default" : `${Math.round(waterDensity * 100)}%`} onChange={(d) => changeWater(waterHex, d)} />
+                </BPanel>
                 {waterTune && (
-                  <div className="space-y-3 border-t border-slate-100 pt-3">
-                    <p className="text-[11px] font-medium text-slate-400">Adjust</p>
+                  <BPanel title="Adjust">
                     <TuneSliders
                       info={waterTune}
                       onParam={changeTuneParam}
@@ -3164,36 +3005,31 @@ export function Studio3DUtility() {
                         ["surface", "Surface gloss"],
                       ]}
                     />
-                    <button type="button" onClick={() => resetTuneOne(waterTune.id)} className={ctl}>
+                    <button type="button" onClick={() => resetTuneOne(waterTune.id)} className={B_BTN}>
                       Reset water
                     </button>
-                  </div>
+                  </BPanel>
                 )}
               </>
             )}
 
             {curMat === "body" && bodyTune && (
-              <div className="space-y-3">
-                {bodyTune.canSwitch && (
-                  <Segmented
-                    label="Body material"
-                    value={bodyTune.kind}
-                    options={[
-                      { value: "plastic" as TuneKind, label: "Plastic" },
-                      { value: "glass" as TuneKind, label: "Glass" },
-                    ]}
-                    onChange={(k) => changeTuneKind(bodyTune.id, k)}
-                  />
-                )}
-                <p className="text-[11px] font-medium text-slate-400">Color</p>
-                {swatchRow(
-                  BODY_COLORS,
-                  (h) => typeof bodyTune.params.color === "string" && bodyTune.params.color.toLowerCase() === h,
-                  (h) => changeTuneParam(bodyTune.id, "color", h),
-                  typeof bodyTune.params.color === "string" ? bodyTune.params.color : "#ffffff",
-                )}
-                <div className="space-y-3 border-t border-slate-100 pt-3">
-                  <p className="text-[11px] font-medium text-slate-400">Adjust</p>
+              <>
+                <BPanel title="Color">
+                  {bodyTune.canSwitch && (
+                    <BSeg
+                      label="Material"
+                      value={bodyTune.kind}
+                      options={[
+                        { value: "plastic" as TuneKind, label: "Plastic" },
+                        { value: "glass" as TuneKind, label: "Glass" },
+                      ]}
+                      onChange={(k) => changeTuneKind(bodyTune.id, k)}
+                    />
+                  )}
+                  <BColorBox label="Color" value={typeof bodyTune.params.color === "string" ? bodyTune.params.color : "#ffffff"} onChange={(h) => changeTuneParam(bodyTune.id, "color", h)} />
+                </BPanel>
+                <BPanel title="Adjust">
                   <TuneSliders
                     info={bodyTune}
                     onParam={changeTuneParam}
@@ -3212,31 +3048,31 @@ export function Studio3DUtility() {
                           ]
                     }
                   />
-                  <button type="button" onClick={() => resetTuneOne(bodyTune.id)} className={ctl}>
+                  <button type="button" onClick={() => resetTuneOne(bodyTune.id)} className={B_BTN}>
                     Reset body
                   </button>
-                </div>
-              </div>
+                </BPanel>
+              </>
             )}
 
             {curMat === "cap" && (
-              <div className="space-y-3">
-                <p className="text-[11px] font-medium text-slate-400">Color</p>
-                {swatchRow(CAP_COLORS, (h) => capTouched && capHex.toLowerCase() === h, changeCap, capHex)}
-                <div className="space-y-3 border-t border-slate-100 pt-3">
-                  <p className="text-[11px] font-medium text-slate-400">Adjust</p>
-                  <Slider label="Roughness" value={capFinish.roughness} min={0} max={1} step={0.01} display={capFinish.roughness.toFixed(2)} onChange={(v) => changeCapFinish({ roughness: v })} />
-                  <Slider label="Metalness" value={capFinish.metalness} min={0} max={1} step={0.01} display={capFinish.metalness.toFixed(2)} onChange={(v) => changeCapFinish({ metalness: v })} />
-                  <Slider label="Gloss" value={capFinish.clearcoat} min={0} max={1} step={0.01} display={capFinish.clearcoat.toFixed(2)} onChange={(v) => changeCapFinish({ clearcoat: v })} />
-                  <button type="button" onClick={resetCap} className={ctl}>
+              <>
+                <BPanel title="Color">
+                  <BColorBox label="Color" value={capHex} onChange={changeCap} />
+                </BPanel>
+                <BPanel title="Adjust">
+                  <BSlider label="Roughness" value={capFinish.roughness} min={0} max={1} step={0.01} display={capFinish.roughness.toFixed(2)} onChange={(v) => changeCapFinish({ roughness: v })} />
+                  <BSlider label="Metalness" value={capFinish.metalness} min={0} max={1} step={0.01} display={capFinish.metalness.toFixed(2)} onChange={(v) => changeCapFinish({ metalness: v })} />
+                  <BSlider label="Gloss" value={capFinish.clearcoat} min={0} max={1} step={0.01} display={capFinish.clearcoat.toFixed(2)} onChange={(v) => changeCapFinish({ clearcoat: v })} />
+                  <button type="button" onClick={resetCap} className={B_BTN}>
                     Reset cap
                   </button>
-                </div>
-              </div>
+                </BPanel>
+              </>
             )}
 
             {curMat === "label" && (
-              <div className="space-y-3">
+              <>
                 <input
                   ref={imageInput}
                   type="file"
@@ -3249,34 +3085,36 @@ export function Studio3DUtility() {
                     if (f) void loadImage(f);
                   }}
                 />
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setImageDrag(true);
-                  }}
-                  onDragLeave={() => setImageDrag(false)}
-                  onDrop={onImageDrop}
-                  className={`flex flex-col items-center gap-2 rounded-xl border border-dashed px-3 py-4 text-center transition ${imageDrag ? "border-slate-900 bg-slate-100" : "border-slate-300 bg-slate-50"}`}
-                >
-                  <ImageIcon className="h-6 w-6 text-slate-400" />
-                  <p className="text-[11px] text-slate-500">Drop an image here</p>
-                  <button type="button" disabled={imageBusy} onClick={() => imageInput.current?.click()} className={ctlPrimary}>
-                    {imageBusy ? "Processing…" : labelOn ? "Replace image" : "Upload image"}
-                  </button>
-                </div>
-                {labelOn && (
-                  <div className="space-y-3">
-                    <button type="button" onClick={openLabelDialog} className={ctl}>
-                      Align
-                    </button>
-                    <Slider label="Rotate" value={adjust.rotate} min={-180} max={180} step={1} display={`${adjust.rotate}°`} onChange={(rotate) => changeAdjust({ rotate })} />
-                    <Check label="Flip horizontally" checked={adjust.flip} onChange={(flip) => changeAdjust({ flip })} />
-                    <button type="button" onClick={restoreLabel} className={ctl}>
-                      Restore original label
+                <BPanel title="Image">
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setImageDrag(true);
+                    }}
+                    onDragLeave={() => setImageDrag(false)}
+                    onDrop={onImageDrop}
+                    className={`flex flex-col items-center gap-2 rounded-[5px] border border-dashed px-2 py-3 text-center transition ${imageDrag ? "border-slate-900 bg-slate-100" : "border-slate-300 bg-slate-50"}`}
+                  >
+                    <ImageIcon className="h-5 w-5 text-slate-400" />
+                    <p className="text-[11px] text-slate-500">Drop an image here</p>
+                    <button type="button" disabled={imageBusy} onClick={() => imageInput.current?.click()} className={`${B_BTN} ${B_BTN_DARK}`}>
+                      {imageBusy ? "Processing…" : labelOn ? "Replace image" : "Upload image"}
                     </button>
                   </div>
+                </BPanel>
+                {labelOn && (
+                  <BPanel title="Adjust">
+                    <button type="button" onClick={openLabelDialog} className={B_BTN}>
+                      Align
+                    </button>
+                    <BSlider label="Rotate" value={adjust.rotate} min={-180} max={180} step={1} display={`${adjust.rotate}°`} onChange={(rotate) => changeAdjust({ rotate })} />
+                    <BCheck label="Flip horizontally" checked={adjust.flip} onChange={(flip) => changeAdjust({ flip })} />
+                    <button type="button" onClick={restoreLabel} className={B_BTN}>
+                      Restore original label
+                    </button>
+                  </BPanel>
                 )}
-              </div>
+              </>
             )}
 
             {curMat !== "label" && presetsBlock}
