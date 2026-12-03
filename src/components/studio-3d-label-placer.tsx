@@ -9,6 +9,7 @@
  * các ô X / Y / Chiều rộng / Chiều cao bên dưới.
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { StudioColorSwatch } from "@/components/studio-3d-color-picker";
 
 export type Rect = { x: number; y: number; w: number; h: number };
 type Handle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
@@ -325,7 +326,7 @@ export function LabelPlacer({
         </label>
         <label className="ml-auto flex items-center gap-2 text-xs font-medium text-slate-600" title="Màu phần khung không có ảnh">
           Nền khung
-          <input type="color" value={bg} onChange={(e) => onBg(e.target.value)} className="h-8 w-9 cursor-pointer rounded-lg border border-slate-200 bg-white p-0.5" />
+          <StudioColorSwatch value={bg} onChange={onBg} label="Nền khung" className="h-8 w-9 rounded-lg border border-slate-200" />
         </label>
       </div>
       <p className="mt-2 text-[11px] leading-snug text-slate-500">

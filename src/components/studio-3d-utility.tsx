@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
+import { StudioColorSwatch } from "@/components/studio-3d-color-picker";
 import {
   DEFAULT_ADJUST,
   EXPORT_SAMPLES,
@@ -577,7 +578,7 @@ function LabelPlacer({
         <button type="button" aria-pressed={snapOn} className={snapOn ? chipOn : chip} onClick={() => setSnapOn(!snapOn)} title="Tự hít vào mép / giữa khung (giữ Alt để đảo tạm thời)">
           Hít khung
         </button>
-        <input type="color" value={bg} onChange={(e) => onBg(e.target.value)} title="Màu nền khung" aria-label="Màu nền khung" className="h-10 w-10 cursor-pointer rounded-xl border border-slate-200 bg-white p-1" />
+        <StudioColorSwatch value={bg} onChange={onBg} label="Màu nền khung" className="h-10 w-10 rounded-xl border border-slate-200" />
       </div>
       <p className="text-center text-[11px] leading-snug text-slate-500">
         Kéo ảnh để di chuyển · kéo cạnh / góc để kéo dãn tự do · hai ngón (hoặc lăn chuột) để phóng to, thu nhỏ · phần ngoài khung sẽ bị cắt
@@ -772,10 +773,7 @@ function BSwatch({ color, label, active, onClick }: { color: string; label: stri
 
 function BColorPick({ value, onChange, label }: { value: string; onChange: (hex: string) => void; label: string }) {
   return (
-    <label title={label} className="relative block h-5 w-5 cursor-pointer overflow-hidden rounded-[4px] border border-slate-300 bg-[conic-gradient(red,yellow,lime,aqua,blue,magenta,red)]">
-      <span className="sr-only">{label}</span>
-      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-    </label>
+    <StudioColorSwatch value={value} onChange={onChange} label={label} fill={false} className="block h-5 w-5 overflow-hidden rounded-[4px] border border-slate-300 bg-[conic-gradient(red,yellow,lime,aqua,blue,magenta,red)]" />
   );
 }
 
@@ -783,10 +781,7 @@ function BColorPick({ value, onChange, label }: { value: string; onChange: (hex:
 function BColorBox({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
   return (
     <BRow label={label}>
-      <label title={label} style={{ backgroundColor: value }} className="relative block h-6 min-w-0 cursor-pointer overflow-hidden rounded-[5px] border border-slate-300">
-        <span className="sr-only">{label}</span>
-        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-      </label>
+      <StudioColorSwatch value={value} onChange={onChange} label={label} className="block h-6 w-full min-w-0 overflow-hidden rounded-[5px] border border-slate-300" />
     </BRow>
   );
 }
@@ -943,10 +938,7 @@ function PropField({ f, values, onSet }: { f: FieldDef; values: Record<string, u
             </button>
           )}
           {!isAuto && (
-            <label title={f.label} style={{ backgroundColor: hex }} className="relative block h-6 min-w-0 flex-1 cursor-pointer overflow-hidden rounded-[5px] border border-slate-300">
-              <span className="sr-only">{f.label}</span>
-              <input type="color" value={hex} onChange={(e) => onSet(f.k, e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-            </label>
+            <StudioColorSwatch value={hex} onChange={(h) => onSet(f.k, h)} label={f.label} className="block h-6 min-w-0 flex-1 overflow-hidden rounded-[5px] border border-slate-300" />
           )}
         </div>
       </BRow>
