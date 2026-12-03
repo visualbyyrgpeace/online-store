@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
 import {
   DEFAULT_ADJUST,
   EXPORT_SAMPLES,
@@ -1021,6 +1021,98 @@ function PropList({ fields, fx, values, onSet, children }: { fields: FieldDef[];
   );
 }
 
+/** Lấy màu nước từ ảnh đồ uống thật: chọn ảnh rồi bấm vào thân chai / ly (lấy trung bình vùng 5x5 điểm), hoặc dùng ống hút màu của trình duyệt. */
+function ImageColorPicker({ onPick }: { onPick: (hex: string) => void }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const urlRef = useRef<string | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  useEffect(
+    () => () => {
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    },
+    [],
+  );
+  type EyeDropperCtor = new () => { open: () => Promise<{ sRGBHex: string }> };
+  const eyeCtor = typeof window !== "undefined" ? (window as unknown as { EyeDropper?: EyeDropperCtor }).EyeDropper : undefined;
+
+  const choose = (f: File | undefined) => {
+    if (!f || !f.type.startsWith("image/")) return;
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    urlRef.current = URL.createObjectURL(f);
+    setSrc(urlRef.current);
+    setPicked(null);
+  };
+
+  const sample = (e: ReactMouseEvent<HTMLImageElement>) => {
+    const img = imgRef.current;
+    if (!img || !img.naturalWidth) return;
+    const r = img.getBoundingClientRect();
+    const x = Math.round(((e.clientX - r.left) / r.width) * img.naturalWidth);
+    const y = Math.round(((e.clientY - r.top) / r.height) * img.naturalHeight);
+    const cv = document.createElement("canvas");
+    cv.width = 5;
+    cv.height = 5;
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.drawImage(img, x - 2, y - 2, 5, 5, 0, 0, 5, 5);
+    const d = ctx.getImageData(0, 0, 5, 5).data;
+    let rr = 0;
+    let gg = 0;
+    let bb = 0;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if ((d[i + 3] ?? 0) < 128) continue;
+      rr += d[i] ?? 0;
+      gg += d[i + 1] ?? 0;
+      bb += d[i + 2] ?? 0;
+      n++;
+    }
+    if (!n) return;
+    const hex = "#" + [rr, gg, bb].map((v) => Math.round(v / n).toString(16).padStart(2, "0")).join("");
+    setPicked(hex);
+    onPick(hex);
+  };
+
+  const eye = async () => {
+    if (!eyeCtor) return;
+    try {
+      const res = await new eyeCtor().open();
+      setPicked(res.sRGBHex);
+      onPick(res.sRGBHex);
+    } catch {
+      /* người dùng hủy */
+    }
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <p className="text-[11px] leading-4 text-slate-400">Chọn ảnh đồ uống thật rồi bấm vào phần thân chai (nơi màu đều, tránh vệt sáng). Nước sẽ ra đúng màu đó.</p>
+      <div className="flex gap-1">
+        <label className={`${B_BTN} flex-1 cursor-pointer text-center`}>
+          Chọn ảnh mẫu
+          <input type="file" accept="image/*" className="sr-only" onChange={(e) => choose(e.target.files?.[0])} />
+        </label>
+        {eyeCtor && (
+          <button type="button" onClick={eye} className={`${B_BTN} flex-1`}>
+            Ống hút màu
+          </button>
+        )}
+      </div>
+      {src && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img ref={imgRef} src={src} alt="Ảnh mẫu để lấy màu" onClick={sample} className="w-full cursor-crosshair rounded-[5px] border border-slate-200" />
+      )}
+      {picked && (
+        <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+          <span className="h-4 w-4 rounded-[4px] border border-slate-300" style={{ backgroundColor: picked }} />
+          Đã lấy {picked.toUpperCase()}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TunePanel({
   info,
   onParam,
@@ -1057,6 +1149,11 @@ function TunePanel({
           </select>
         </BRow>
         <PropList fields={TUNE_FIELDS[info.kind]} fx={FX_TUNE[info.kind]} values={info.params} onSet={(k, v) => onParam(info.id, k, v)}>
+          {info.kind === "water" && (
+            <PropSection title="Lấy màu từ ảnh mẫu">
+              <ImageColorPicker onPick={(hex) => onParam(info.id, "color", hex)} />
+            </PropSection>
+          )}
           {extra.length > 0 && (
             <PropSection title="Thuộc tính chung">
               {extra.map((f) => {

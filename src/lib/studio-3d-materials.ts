@@ -128,29 +128,29 @@ export const TUNE_PRESETS: Record<TuneKind, { name: string; p: TuneParams }[]> =
     {"name": "Nước ép táo (vàng, trong)", "p": {"color": "#e6b02e", "tint": 0.14, "absorb": 0.55, "thickness": 0.9, "ior": 1.34, "roughness": 0.02, "specular": 1, "turbidity": 0.12, "deepSat": 0.7, "surface": 1, "chord": 0.5, "bend": 1, "double": true}},
     {"name": "Nước cam (đục nhẹ)", "p": {"color": "#f08a1a", "tint": 0.28, "absorb": 0.7, "thickness": 0.9, "ior": 1.345, "roughness": 0.02, "specular": 1, "turbidity": 0.45, "deepSat": 0.6, "surface": 1, "chord": 0.5, "bend": 1, "double": true}},
     {"name": "Nước trái cây đỏ (đục nhẹ)", "p": {"color": "#d4202c", "tint": 0.22, "absorb": 0.62, "thickness": 0.9, "ior": 1.34, "roughness": 0.02, "specular": 1, "turbidity": 0.3, "deepSat": 0.7, "surface": 1, "chord": 0.45, "bend": 1, "double": true}},
-    {"name": "Đỏ đậm (dâu / mận, đục nhẹ)", "p": {"color": "#d4202c", "tint": 0.1, "absorb": 0.7, "deepColor": "#c4102a", "deepSat": 0.2, "scatterColor": "#c4102a", "thickness": 0.9, "ior": 1.34, "roughness": 0.02, "specular": 0.5, "turbidity": 0.25, "surface": 0.35, "chord": 0.35, "bend": 0.9, "double": true}},
+    {"name": "Đỏ đậm (dâu / mận)", "p": {"exact": true, "color": "#aa1228", "absorb": 0.5, "thickness": 0.9, "ior": 1.34, "roughness": 0.02, "specular": 0.6, "turbidity": 0.15, "surface": 0.5, "chord": 0.4, "bend": 0.9, "double": true}},
+    {"name": "Nước ép lựu", "p": {"exact": true, "color": "#96122c", "absorb": 0.5, "thickness": 0.9, "ior": 1.34, "roughness": 0.02, "specular": 0.6, "turbidity": 0.1, "surface": 0.5, "chord": 0.4, "bend": 1, "double": true}},
+    {"name": "Nước ép dưa hấu", "p": {"exact": true, "color": "#f05564", "absorb": 0.5, "thickness": 0.9, "ior": 1.34, "roughness": 0.02, "specular": 0.7, "turbidity": 0.3, "surface": 0.7, "chord": 0.4, "bend": 0.8, "double": true}},
+    {"name": "Nước ép cà chua", "p": {"exact": true, "color": "#d43620", "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.03, "specular": 0.6, "turbidity": 0.7, "surface": 0.7, "chord": 0.45, "bend": 0.3, "double": true}},
+    {"name": "Nước ép cà rốt", "p": {"exact": true, "color": "#eb7d19", "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.025, "specular": 0.6, "turbidity": 0.5, "surface": 0.7, "chord": 0.45, "bend": 0.5, "double": true}},
+    {"name": "Nước chanh dây", "p": {"exact": true, "color": "#f5aa28", "absorb": 0.5, "thickness": 0.9, "ior": 1.345, "roughness": 0.02, "specular": 0.7, "turbidity": 0.3, "surface": 0.7, "chord": 0.4, "bend": 0.9, "double": true}},
+    {"name": "Nước ép dứa", "p": {"exact": true, "color": "#f5d04b", "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.025, "specular": 0.7, "turbidity": 0.45, "surface": 0.7, "chord": 0.4, "bend": 0.6, "double": true}},
+    {"name": "Nước ép táo đục", "p": {"exact": true, "color": "#dcb955", "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.025, "specular": 0.7, "turbidity": 0.4, "surface": 0.7, "chord": 0.4, "bend": 0.7, "double": true}},
+    {"name": "Nước mía", "p": {"exact": true, "color": "#d2c369", "absorb": 0.5, "thickness": 0.9, "ior": 1.345, "roughness": 0.02, "specular": 0.7, "turbidity": 0.4, "surface": 0.6, "chord": 0.4, "bend": 0.7, "double": true}},
+    {"name": "Nước ép rau xanh (cần tây / cải)", "p": {"exact": true, "color": "#82aa3c", "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.03, "specular": 0.6, "turbidity": 0.55, "surface": 0.7, "chord": 0.4, "bend": 0.5, "double": true}},
+    {"name": "Nước ép ổi hồng", "p": {"exact": true, "color": "#f29aa5", "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.03, "specular": 0.6, "turbidity": 0.65, "surface": 0.7, "chord": 0.45, "bend": 0.4, "double": true}},
+    {"name": "Nước dừa tươi (trong, hơi đục)", "p": {"exact": true, "color": "#ecead8", "absorb": 0.5, "thickness": 0.9, "ior": 1.336, "roughness": 0.015, "specular": 0.8, "turbidity": 0.1, "surface": 0.4, "chord": 0.2, "bend": 1.1, "double": true}},
+    {"name": "Sữa chua uống", "p": {"exact": true, "color": "#f8f4ea", "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.03, "specular": 0.6, "turbidity": 1, "surface": 0.7, "chord": 0.2, "bend": 0.1, "double": true}},
+    {"name": "Sữa đậu nành", "p": {"exact": true, "color": "#f0e4c3", "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.03, "specular": 0.6, "turbidity": 0.9, "surface": 0.7, "chord": 0.3, "bend": 0.2, "double": true}},
+    {"name": "Sữa yến mạch (ngả be)", "p": {"exact": true, "color": "#f0e8d6", "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.03, "specular": 0.6, "turbidity": 0.95, "surface": 0.7, "chord": 0.25, "bend": 0.15, "double": true}},
+    {"name": "Sữa dâu", "p": {"exact": true, "color": "#f5b4c3", "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.03, "specular": 0.6, "turbidity": 1, "surface": 0.7, "chord": 0.2, "bend": 0.1, "double": true}},
+    {"name": "Sữa socola", "p": {"exact": true, "color": "#7d4e34", "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.03, "specular": 0.6, "turbidity": 1, "surface": 0.7, "chord": 0.2, "bend": 0.1, "double": true}},
+    {"name": "Trà sữa", "p": {"exact": true, "color": "#cd9b70", "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.03, "specular": 0.6, "turbidity": 0.85, "surface": 0.7, "chord": 0.35, "bend": 0.25, "double": true}},
+    {"name": "Sữa matcha", "p": {"exact": true, "color": "#aac06e", "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.03, "specular": 0.6, "turbidity": 0.9, "surface": 0.7, "chord": 0.3, "bend": 0.2, "double": true}},
     {"name": "Nước hồng (dưa hấu / dâu)", "p": {"color": "#ee5876", "tint": 0.25, "absorb": 0.55, "thickness": 0.9, "ior": 1.34, "roughness": 0.02, "specular": 1, "turbidity": 0.35, "deepSat": 0.6, "surface": 1, "chord": 0.45, "bend": 1, "double": true}},
     {"name": "Trà (nâu trong)", "p": {"color": "#a8581c", "tint": 0.1, "absorb": 0.6, "thickness": 0.9, "ior": 1.34, "roughness": 0.01, "specular": 1, "turbidity": 0.05, "deepSat": 0.6, "surface": 0.6, "chord": 0.4, "bend": 1, "double": true}},
     {"name": "Nước ép đục đậm (xoài / cà chua)", "p": {"color": "#f2a00f", "tint": 0.4, "absorb": 0.5, "thickness": 0.9, "ior": 1.35, "roughness": 0.02, "specular": 1, "turbidity": 0.75, "deepSat": 0.5, "surface": 1, "chord": 0.6, "bend": 0.5, "double": true}},
     {"name": "Nước dừa (trắng đục nhẹ)", "p": {"color": "#eee9dd", "tint": 0.5, "absorb": 0.15, "thickness": 0.9, "ior": 1.34, "roughness": 0.02, "specular": 1, "turbidity": 0.55, "deepSat": 0, "surface": 1, "chord": 0.5, "bend": 0.7, "double": true}},
-    {"name": "Nước ép cà rốt", "p": {"color": "#e8801c", "tint": 0.7, "absorb": 0.29, "deepSat": 0.16, "scatterColor": "#e8812a", "thickness": 0.9, "ior": 1.35, "roughness": 0.02, "specular": 0.8, "turbidity": 0.55, "surface": 0.9, "chord": 0.5, "bend": 0.6, "double": true}},
-    {"name": "Nước ép dưa hấu", "p": {"color": "#ef4458", "tint": 0.24, "absorb": 0.65, "deepSat": 0.17, "scatterColor": "#f0606c", "thickness": 0.9, "ior": 1.34, "roughness": 0.02, "specular": 0.8, "turbidity": 0.4, "surface": 0.9, "chord": 0.45, "bend": 0.9, "double": true}},
-    {"name": "Nước ép dứa", "p": {"color": "#f0c63c", "tint": 0.28, "absorb": 0.25, "deepSat": 0.15, "scatterColor": "#efd060", "thickness": 0.9, "ior": 1.35, "roughness": 0.02, "specular": 0.8, "turbidity": 0.5, "surface": 0.9, "chord": 0.5, "bend": 0.6, "double": true}},
-    {"name": "Nước ép cà chua", "p": {"color": "#c8281a", "tint": 0.63, "absorb": 0.1, "deepSat": 0.15, "scatterColor": "#c8321e", "thickness": 0.9, "ior": 1.35, "roughness": 0.03, "specular": 0.7, "turbidity": 0.75, "surface": 0.9, "chord": 0.6, "bend": 0.3, "double": true}},
-    {"name": "Nước ép ổi hồng", "p": {"color": "#ee7f92", "tint": 0.31, "absorb": 0.1, "deepSat": 0.15, "scatterColor": "#f08a9a", "thickness": 0.9, "ior": 1.35, "roughness": 0.03, "specular": 0.7, "turbidity": 0.7, "surface": 0.9, "chord": 0.6, "bend": 0.4, "double": true}},
-    {"name": "Nước ép rau xanh (cần tây / cải)", "p": {"color": "#78a02e", "tint": 0.31, "absorb": 0.12, "deepSat": 0.16, "scatterColor": "#86a83a", "thickness": 0.9, "ior": 1.35, "roughness": 0.03, "specular": 0.7, "turbidity": 0.6, "surface": 0.9, "chord": 0.5, "bend": 0.5, "double": true}},
-    {"name": "Nước chanh dây", "p": {"color": "#f2a21e", "tint": 0.7, "absorb": 0.31, "deepSat": 0.21, "scatterColor": "#f4b030", "thickness": 0.9, "ior": 1.345, "roughness": 0.02, "specular": 0.8, "turbidity": 0.35, "surface": 1, "chord": 0.5, "bend": 0.9, "double": true}},
-    {"name": "Nước mía", "p": {"color": "#c8b450", "tint": 0.12, "absorb": 0.45, "deepSat": 0.31, "scatterColor": "#d2c46a", "thickness": 0.9, "ior": 1.345, "roughness": 0.02, "specular": 0.8, "turbidity": 0.45, "surface": 0.8, "chord": 0.45, "bend": 0.7, "double": true}},
-    {"name": "Nước ép lựu", "p": {"color": "#a8142e", "tint": 0.7, "absorb": 0.62, "deepSat": 0.21, "scatterColor": "#b01a38", "thickness": 0.9, "ior": 1.34, "roughness": 0.02, "specular": 0.6, "turbidity": 0.2, "surface": 1, "chord": 0.4, "bend": 1, "double": true}},
-    {"name": "Nước ép táo đục", "p": {"color": "#d8aa48", "tint": 0.03, "absorb": 0.44, "deepSat": 0.25, "scatterColor": "#dcb860", "thickness": 0.9, "ior": 1.35, "roughness": 0.02, "specular": 0.8, "turbidity": 0.45, "surface": 0.9, "chord": 0.5, "bend": 0.7, "double": true}},
-    {"name": "Nước dừa tươi (trong, hơi đục)", "p": {"color": "#e8e6d2", "tint": 0.39, "absorb": 0.47, "deepSat": 0.25, "scatterColor": "#ece9d8", "thickness": 0.9, "ior": 1.336, "roughness": 0.015, "specular": 1, "turbidity": 0.12, "surface": 0.5, "chord": 0.2, "bend": 1.1, "double": true}},
-    {"name": "Sữa chua uống", "p": {"color": "#f6f1e4", "tint": 0.28, "absorb": 0.48, "deepSat": 0.18, "scatterColor": "#f8f3e6", "thickness": 0.8, "ior": 1.35, "roughness": 0.03, "specular": 0.8, "turbidity": 1, "surface": 0.8, "chord": 0.2, "bend": 0.1, "double": true}},
-    {"name": "Sữa socola", "p": {"color": "#7a4a30", "tint": 0.69, "absorb": 0.72, "deepSat": 0.15, "scatterColor": "#7a4c33", "thickness": 0.8, "ior": 1.35, "roughness": 0.03, "specular": 0.8, "turbidity": 1, "surface": 0.9, "chord": 0.2, "bend": 0.1, "double": true}},
-    {"name": "Sữa dâu", "p": {"color": "#f0a8bc", "tint": 0.68, "absorb": 0.24, "deepSat": 0.15, "scatterColor": "#f2b0c2", "thickness": 0.8, "ior": 1.35, "roughness": 0.03, "specular": 0.8, "turbidity": 1, "surface": 0.9, "chord": 0.2, "bend": 0.1, "double": true}},
-    {"name": "Sữa đậu nành", "p": {"color": "#eadcb8", "tint": 0.02, "absorb": 0.1, "deepSat": 0.06, "scatterColor": "#eee0bc", "thickness": 0.8, "ior": 1.35, "roughness": 0.03, "specular": 0.8, "turbidity": 0.9, "surface": 0.9, "chord": 0.3, "bend": 0.2, "double": true}},
-    {"name": "Trà sữa", "p": {"color": "#c89868", "tint": 0.25, "absorb": 0.1, "deepSat": 0.05, "scatterColor": "#cc9c70", "thickness": 0.8, "ior": 1.35, "roughness": 0.03, "specular": 0.8, "turbidity": 0.85, "surface": 0.9, "chord": 0.35, "bend": 0.25, "double": true}},
-    {"name": "Sữa matcha", "p": {"color": "#9db868", "tint": 0.4, "absorb": 0.1, "deepSat": 0.07, "scatterColor": "#a6bc6c", "thickness": 0.8, "ior": 1.35, "roughness": 0.03, "specular": 0.8, "turbidity": 0.9, "surface": 0.9, "chord": 0.3, "bend": 0.2, "double": true}},
-    {"name": "Sữa yến mạch (ngả be)", "p": {"color": "#ece0cc", "tint": 0.09, "absorb": 0.1, "deepSat": 0.05, "scatterColor": "#f0e4d0", "thickness": 0.8, "ior": 1.35, "roughness": 0.03, "specular": 0.8, "turbidity": 0.95, "surface": 0.8, "chord": 0.25, "bend": 0.15, "double": true}},
     {"name": "Sữa tươi (đục hoàn toàn)", "p": {"color": "#f6f3ec", "tint": 0.9, "absorb": 0.15, "thickness": 0.8, "ior": 1.35, "roughness": 0.02, "specular": 1, "turbidity": 1, "deepSat": 0, "surface": 1, "chord": 0.3, "bend": 0.1, "double": true}},
     {"name": "Sữa / chất lỏng đục", "p": {"color": "#f3eee4", "tint": 0.8, "absorb": 0.2, "thickness": 0.8, "ior": 1.35, "roughness": 0.02, "specular": 1, "turbidity": 0.9, "deepSat": 0, "surface": 1, "chord": 0.55, "bend": 0.3, "double": true}},
   ],
@@ -432,6 +432,9 @@ const keepPositive = (c: RGB): RGB => [Math.max(1e-4, c[0]), Math.max(1e-4, c[1]
  * Cường độ hấp thụ ở chế độ "Màu chuẩn": thanh "Độ đậm màu theo độ dày" = 0,5 nghĩa là ra ĐÚNG màu đã chọn
  * ở thân chai (mũ 1); 0 = không có màu; lớn hơn thì đậm hơn màu chọn, nhỏ hơn thì nhạt hơn.
  */
+/** Độ sáng giả định của ánh sáng khuếch tán trên thân chai (để nước đục / sữa ra đúng màu đã chọn). */
+const EXACT_DIFFUSE_LIGHT = 0.9;
+
 const exactExponent = (absorb: number) => (absorb <= 0.001 ? 0 : Math.pow(Math.min(absorb, 1) / 0.5, 1.5));
 
 export function applyTune(e: TuneEntry) {
@@ -476,8 +479,14 @@ export function applyTune(e: TuneEntry) {
     // chế độ chuẩn: lớp khuếch tán trắng (không nhân thêm màu lần hai), màu chỉ do độ hấp thụ quyết định
     let c = exact ? ([1, 1, 1] as RGB) : mixWhiteRGB(base, num(p, "tint"));
     if (tb > 0) {
-      const target = scatterHex ? hexToLin(scatterHex) : deepenRGB(base, deepSat * 0.5);
-      c = lerp3(c, target, Math.min(1, tb * 1.6));
+      if (exact) {
+        // nước đục: phần tán xạ hiện đúng màu chọn (chia cho độ sáng ánh sáng), phần còn lại xuyên qua cũng ra màu chọn
+        const target: RGB = scatterHex ? hexToLin(scatterHex) : [Math.min(1, base[0] / EXACT_DIFFUSE_LIGHT), Math.min(1, base[1] / EXACT_DIFFUSE_LIGHT), Math.min(1, base[2] / EXACT_DIFFUSE_LIGHT)];
+        c = lerp3([1, 1, 1], target, Math.min(1, tb * 1.6));
+      } else {
+        const target = scatterHex ? hexToLin(scatterHex) : deepenRGB(base, deepSat * 0.5);
+        c = lerp3(c, target, Math.min(1, tb * 1.6));
+      }
     }
     m.color.setRGB(...c);
     m.roughness = Math.min(1, num(p, "roughness") + tb * 0.1);
@@ -498,7 +507,8 @@ export function applyTune(e: TuneEntry) {
         const k = exactExponent(num(p, "absorb"));
         const path = Math.max(m.thickness * modelScaleOf(e), u * 1e-3);
         m.attenuationDistance = k > 0 ? (path / k) * e.densityFactor : Infinity;
-        m.attenuationColor.setRGB(...keepPositive(deep));
+        // màu xuyên qua nhân với màu khuếch tán c của vật liệu, nên chia c ra để tích hai thứ đúng bằng màu chọn
+        m.attenuationColor.setRGB(...keepPositive([Math.min(1, deep[0] / Math.max(c[0], 1e-4)), Math.min(1, deep[1] / Math.max(c[1], 1e-4)), Math.min(1, deep[2] / Math.max(c[2], 1e-4))]));
       } else {
         if (m.attenuationDistance !== Infinity) m.attenuationDistance *= bend * e.densityFactor;
         m.attenuationColor.setRGB(...deep);
