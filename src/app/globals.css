@@ -172,3 +172,30 @@ body {
 /* Nút làm mới xoay một vòng khi bấm. */
 @keyframes spin-once { to { transform: rotate(360deg); } }
 .spin-once { animation: spin-once .6s cubic-bezier(.4, 0, .2, 1); }
+
+/* Thẻ học từ vựng (/utilities/english) */
+.fc-stage { perspective: 1200px; height: 300px; position: relative; }
+.fc-card { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.3, 1.25, .4, 1); cursor: pointer; }
+.fc-card.flip { transform: rotateY(180deg); }
+.fc-card.in-r { animation: fc-in-r .5s cubic-bezier(.2, 1.2, .4, 1); }
+.fc-card.in-l { animation: fc-in-l .5s cubic-bezier(.2, 1.2, .4, 1); }
+@keyframes fc-in-r { from { opacity: 0; translate: 60px 0; rotate: 4deg; } }
+@keyframes fc-in-l { from { opacity: 0; translate: -60px 0; rotate: -4deg; } }
+.fc-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 26px; background: #fff; border: 1px solid #e8e8e8; box-shadow: 0 14px 34px -18px rgba(0, 0, 0, .28); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; overflow: hidden; }
+.fc-back { transform: rotateY(180deg); }
+.fc-hint { position: absolute; bottom: 16px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #8b8b8b; animation: fc-float 2.2s ease-in-out infinite; }
+@keyframes fc-float { 50% { transform: translateY(-4px); } }
+.fc-speak.talk svg { animation: fc-pulse .5s ease 3; }
+@keyframes fc-pulse { 50% { transform: scale(1.35); color: #0a0a0a; } }
+.fc-stamp { position: absolute; inset: 0; border-radius: 26px; pointer-events: none; display: grid; place-items: center; opacity: 0; z-index: 5; }
+.fc-stamp.ok { color: #0a0a0a; background: color-mix(in srgb, #0a0a0a 14%, transparent); }
+.fc-stamp.no { color: #777; background: color-mix(in srgb, #777 14%, transparent); }
+.fc-stamp.go { animation: fc-stamp .6s ease; }
+@keyframes fc-stamp { 0% { opacity: 0; transform: scale(.5); } 35% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1); } }
+.fc-bar > i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .55) 50%, transparent 70%); animation: fc-shine 2.4s infinite; }
+@keyframes fc-shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.fc-pc { position: fixed; width: 8px; height: 8px; border-radius: 50%; pointer-events: none; z-index: 50; animation: fc-pop .9s cubic-bezier(.2, .8, .3, 1) forwards; }
+@keyframes fc-pop { to { transform: translate(var(--x), var(--y)) scale(.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .fc-card, .fc-card *, .fc-stamp, .fc-bar > i, .fc-bar > i::after, .fc-hint, .fc-pc { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

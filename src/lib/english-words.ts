@@ -13,3 +13,15 @@ const RAW: Record<Level, string> = {
 export type EnglishWord = { w: string; l: Level };
 
 export const WORDS: EnglishWord[] = LEVELS.flatMap((l) => RAW[l].split("|").map((w) => ({ w, l })));
+
+/** Phiên âm (p), nghĩa mặc định (m) và câu ví dụ (e) cho một số từ. Từ nào chưa có thì thẻ chỉ hiện từ, nghĩa do admin tự điền. */
+export const DETAILS: Record<string, { p: string; m: string; e: string }> = {
+  reform: { p: "/rɪˈfɔːm/", m: "cải cách", e: "The government plans to reform the tax system." },
+  travel: { p: "/ˈtrævl/", m: "đi du lịch", e: "I love to travel in summer." },
+  friend: { p: "/frend/", m: "bạn bè", e: "She is my best friend." },
+  expensive: { p: "/ɪkˈspensɪv/", m: "đắt đỏ", e: "This watch is too expensive." },
+  achieve: { p: "/əˈtʃiːv/", m: "đạt được", e: "You can achieve anything with effort." },
+  environment: { p: "/ɪnˈvaɪrənmənt/", m: "môi trường", e: "We must protect the environment." },
+  opportunity: { p: "/ˌɒpəˈtjuːnəti/", m: "cơ hội", e: "This job is a great opportunity." },
+  establish: { p: "/ɪˈstæblɪʃ/", m: "thành lập, thiết lập", e: "They established the company in 1998." },
+};

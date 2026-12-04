@@ -1,53 +1,76 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@/hooks/use-query";
-import { LEVELS, WORDS, type EnglishWord, type Level } from "@/lib/english-words";
+import { DETAILS, LEVELS, WORDS, type EnglishWord, type Level } from "@/lib/english-words";
 import { EMPTY_ENGLISH_DATA, loadEnglishProgress, normalizeEnglishData, saveEnglishProgress, type EnglishData } from "@/services/english-service";
 import { isCalendarAdmin } from "@/services/calendar-service";
 
 type LevelFilter = "all" | Level;
 
-const iconProps = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, className: "h-5 w-5" } as const;
+function Ico({ children, className = "h-[18px] w-[18px]" }: { children: ReactNode; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`flex-none ${className}`}>
+      {children}
+    </svg>
+  );
+}
 
 const ArrowLeft = () => (
-  <svg {...iconProps}>
+  <Ico>
     <path d="m15 5-7 7 7 7" />
-  </svg>
+  </Ico>
 );
 const ArrowRight = () => (
-  <svg {...iconProps}>
+  <Ico>
     <path d="m9 5 7 7-7 7" />
-  </svg>
+  </Ico>
 );
-const CheckIcon = () => (
-  <svg {...iconProps}>
+const CheckIcon = ({ className }: { className?: string }) => (
+  <Ico className={className}>
     <path d="m5 12.5 4.5 4.5L19 7.5" />
-  </svg>
+  </Ico>
 );
-const CrossIcon = () => (
-  <svg {...iconProps}>
+const CrossIcon = ({ className }: { className?: string }) => (
+  <Ico className={className}>
     <path d="M6 6l12 12M18 6 6 18" />
-  </svg>
+  </Ico>
 );
 const SpeakerIcon = () => (
-  <svg {...iconProps}>
-    <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" />
-    <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
-  </svg>
+  <Ico>
+    <path d="M11 5 6 9H3v6h3l5 4z" />
+    <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+  </Ico>
 );
 const PencilIcon = () => (
-  <svg {...iconProps}>
-    <path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z" />
-    <path d="m14.5 7.5 3 3" />
-  </svg>
+  <Ico>
+    <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />
+    <path d="m13.5 6.5 4 4" />
+  </Ico>
 );
 const ShuffleIcon = () => (
-  <svg {...iconProps}>
-    <path d="M4 7h3.5c4 0 5 10 9 10H20M4 17h3.5c1.4 0 2.4-1 3.2-2.3M13.3 9.3C14 8 15 7 16.5 7H20" />
-    <path d="m18 5 2 2-2 2M18 15l2 2-2 2" />
-  </svg>
+  <Ico>
+    <path d="M3 7h3.5c5 0 5 10 10 10H21M3 17h3.5c1.6 0 2.8-.7 3.7-1.8M21 7h-4.5c-1.6 0-2.8.7-3.7 1.8" />
+    <path d="m18.5 4.5 2.5 2.5-2.5 2.5M18.5 14.5l2.5 2.5-2.5 2.5" />
+  </Ico>
+);
+const SearchIcon = () => (
+  <Ico>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m16 16 4.5 4.5" />
+  </Ico>
+);
+const TapIcon = () => (
+  <Ico>
+    <path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L4 14.5a1.5 1.5 0 0 1 2.4-1.7L9 15" />
+  </Ico>
+);
+const BookIcon = () => (
+  <Ico className="h-[34px] w-[34px]">
+    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" />
+    <path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" />
+  </Ico>
 );
 
 function mulberry32(seed: number) {
@@ -103,8 +126,26 @@ function readLast(key: string): { l: LevelFilter; w: string } {
   }
 }
 
-const round = "rounded-full";
-const iconBtn = "grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:border-slate-900 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-40";
+const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950";
+const ctlBtn = `grid place-items-center rounded-full text-slate-500 transition-all duration-200 ease-[cubic-bezier(.3,1.5,.5,1)] hover:scale-110 hover:text-slate-950 active:scale-90 disabled:pointer-events-none disabled:opacity-40 ${focusRing}`;
+
+/** Hiệu ứng chấm tròn bay ra khi bấm "Đã thuộc". */
+function burst(host: HTMLElement | null) {
+  if (!host) return;
+  const r = host.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  const cols = ["#888", "#bbb", "#666", "#ddd", "#999"];
+  for (let n = 0; n < 22; n++) {
+    const p = document.createElement("i");
+    const a = Math.random() * Math.PI * 2;
+    const d = 80 + Math.random() * 120;
+    p.className = "fc-pc";
+    p.style.cssText = `left:${cx}px;top:${cy}px;background:${cols[n % cols.length]};--x:${Math.cos(a) * d}px;--y:${Math.sin(a) * d}px`;
+    document.body.appendChild(p);
+    window.setTimeout(() => p.remove(), 950);
+  }
+}
 
 function Deck({ userId }: { userId: string }) {
   const storeKey = `english-learning-v1:${userId}`;
@@ -120,8 +161,17 @@ function Deck({ userId }: { userId: string }) {
   const [word, setWord] = useState(initial.w);
   const [onlyHard, setOnlyHard] = useState(false);
   const [seed, setSeed] = useState<number | null>(null);
-  const [openFor, setOpenFor] = useState<string | null>(null);
+  const [flipFor, setFlipFor] = useState<string | null>(null);
+  const [editFor, setEditFor] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [dir, setDir] = useState<1 | -1 | 0>(0);
+  const [fx, setFx] = useState<{ k: "ok" | "no"; n: number } | null>(null);
+  const [spin, setSpin] = useState(0);
+  const [talk, setTalk] = useState(0);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const busy = useRef(false);
+  const advance = useRef<number | undefined>(undefined);
 
   const flush = useCallback(() => {
     window.clearTimeout(timer.current);
@@ -184,10 +234,12 @@ function Deck({ userId }: { userId: string }) {
   }, [flush]);
 
   const base = useMemo<EnglishWord[]>(() => (level === "all" ? WORDS : WORDS.filter((x) => x.l === level)), [level]);
+  const q = query.trim().toLowerCase();
   const deck = useMemo(() => {
-    const list = onlyHard ? base.filter((x) => data.s[x.w] !== "k") : base;
+    let list = onlyHard ? base.filter((x) => data.s[x.w] !== "k") : base;
+    if (q) list = list.filter((x) => x.w.toLowerCase().includes(q) || (data.n[x.w] ?? DETAILS[x.w]?.m ?? "").toLowerCase().includes(q));
     return seed === null ? list : shuffled(list, seed);
-  }, [base, onlyHard, data.s, seed]);
+  }, [base, onlyHard, data.s, data.n, seed, q]);
 
   const found = deck.findIndex((x) => x.w === word);
   const idx = found >= 0 ? found : 0;
@@ -206,26 +258,42 @@ function Deck({ userId }: { userId: string }) {
 
   const go = useCallback(
     (delta: number) => {
-      if (!deck.length) return;
+      if (!deck.length || busy.current) return;
       const next = deck[(idx + delta + deck.length) % deck.length];
+      setDir(delta < 0 ? -1 : 1);
       if (next) setWord(next.w);
     },
     [deck, idx],
   );
 
+  useEffect(() => () => window.clearTimeout(advance.current), []);
+
   const mark = useCallback(
     (v: "k" | "h") => {
-      if (!cur) return;
+      if (!cur || busy.current) return;
+      busy.current = true;
       const next = deck.length > 1 ? deck[(idx + 1) % deck.length] : undefined;
-      update((d) => ({ ...d, s: { ...d.s, [cur.w]: v } }));
-      if (next) setWord(next.w);
+      const apply = () => update((d) => ({ ...d, s: { ...d.s, [cur.w]: v } }));
+      setFx((f) => ({ k: v === "k" ? "ok" : "no", n: (f?.n ?? 0) + 1 }));
+      if (v === "k") burst(stageRef.current);
+      else
+        cardRef.current?.animate([{ translate: "0" }, { translate: "-8px" }, { translate: "8px" }, { translate: "-5px" }, { translate: "0" }], { duration: 350 });
+      // Đang lọc "Chưa thuộc" thì từ vừa thuộc sẽ biến mất khỏi bộ, nên chờ hiệu ứng xong mới cập nhật.
+      if (!onlyHard) apply();
+      advance.current = window.setTimeout(() => {
+        if (onlyHard) apply();
+        setDir(1);
+        if (next) setWord(next.w);
+        busy.current = false;
+      }, 520);
     },
-    [cur, deck, idx, update],
+    [cur, deck, idx, onlyHard, update],
   );
 
-  const open = !!cur && openFor === cur.w;
-  const toggleOpen = useCallback(() => {
-    if (cur) setOpenFor((o) => (o === cur.w ? null : cur.w));
+  const flipped = !!cur && flipFor === cur.w;
+  const editing = !!cur && editFor === cur.w;
+  const toggleFlip = useCallback(() => {
+    if (cur) setFlipFor((o) => (o === cur.w ? null : cur.w));
   }, [cur]);
 
   useEffect(() => {
@@ -238,39 +306,25 @@ function Deck({ userId }: { userId: string }) {
       else if (e.key === "ArrowLeft") go(-1);
       else if (e.key === "ArrowUp") mark("k");
       else if (e.key === "ArrowDown") mark("h");
-      else if (e.key === " ") toggleOpen();
+      else if (e.key === " ") toggleFlip();
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, mark, toggleOpen]);
-
-  const jump = (e: FormEvent) => {
-    e.preventDefault();
-    const t = query.trim().toLowerCase();
-    if (!t) return;
-    const hit = WORDS.find((x) => x.w.toLowerCase() === t) ?? WORDS.find((x) => x.w.toLowerCase().startsWith(t));
-    if (!hit) return;
-    if (!deck.some((x) => x.w === hit.w)) {
-      setLevel("all");
-      setOnlyHard(false);
-      setSeed(null);
-    }
-    setWord(hit.w);
-    setQuery("");
-  };
+  }, [go, mark, toggleFlip]);
 
   const changeLevel = (l: LevelFilter) => {
     setLevel(l);
     setWord("");
+    setDir(1);
   };
 
-  const note = cur ? (data.n[cur.w] ?? "") : "";
-  const status = cur ? data.s[cur.w] : undefined;
+  const detail = cur ? DETAILS[cur.w] : undefined;
+  const meaning = cur ? (data.n[cur.w] ?? detail?.m ?? "") : "";
   const onCardClick = (e: ReactMouseEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button, input, a")) return;
-    toggleOpen();
+    toggleFlip();
   };
   const setNote = (v: string) => {
     if (!cur) return;
@@ -282,120 +336,187 @@ function Deck({ userId }: { userId: string }) {
       return { ...d, n };
     });
   };
+  const sayIt = () => {
+    if (!cur) return;
+    speak(cur.w);
+    setTalk((n) => n + 1);
+  };
 
-  const pill = (active: boolean) => `${round} px-3.5 py-1.5 text-sm font-medium transition ${active ? "bg-black text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`;
+  const chip = (on: boolean) =>
+    `flex items-center gap-1.5 whitespace-nowrap rounded-full border bg-white px-3 py-1.5 text-[13px] font-semibold transition-all duration-300 ease-[cubic-bezier(.3,1.4,.5,1)] ${focusRing} ${
+      on ? "scale-105 border-slate-950 text-slate-950 shadow-[0_6px_14px_-8px_rgba(0,0,0,.35)]" : "border-slate-200 text-slate-500 hover:-translate-y-0.5 hover:text-slate-950"
+    }`;
+  const tag = "absolute left-4 top-4 rounded-full bg-black/10 px-2.5 py-0.5 text-xs font-bold text-slate-950";
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-5">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {(["all", ...LEVELS] as LevelFilter[]).map((l) => (
-          <button key={l} type="button" onClick={() => changeLevel(l)} aria-pressed={level === l} className={pill(level === l)}>
-            {l === "all" ? "Tất cả" : l}
-          </button>
-        ))}
-        <span className="mx-1 hidden h-5 w-px bg-slate-200 sm:block" />
-        <button type="button" onClick={() => setOnlyHard((v) => !v)} aria-pressed={onlyHard} className={pill(onlyHard)}>
-          Chưa thuộc
-        </button>
-        <button
-          type="button"
-          onClick={() => setSeed((s) => (s === null ? Math.floor(Math.random() * 2 ** 31) : null))}
-          aria-pressed={seed !== null}
-          aria-label="Xáo trộn"
-          title="Xáo trộn"
-          className={`${pill(seed !== null)} grid place-items-center !px-2.5`}
-        >
-          <ShuffleIcon />
-        </button>
-      </div>
-
-      <div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-          <div className="h-full rounded-full bg-black transition-all" style={{ width: `${pct}%` }} />
-        </div>
-        <div className="mt-1.5 flex items-center justify-between text-xs tabular-nums text-slate-500">
-          <span>
-            {known} / {base.length}
-          </span>
-          <span>{deck.length ? `${idx + 1} / ${deck.length}` : "0 / 0"}</span>
-        </div>
-      </div>
-
-      {cur ? (
-        <div
-          onClick={onCardClick}
-          className="relative flex min-h-[22rem] cursor-pointer select-none flex-col items-center justify-center rounded-3xl border border-slate-200 bg-white px-6 py-10 shadow-sm"
-        >
-          <span className="absolute left-5 top-5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{cur.l}</span>
-          <button type="button" onClick={() => speak(cur.w)} aria-label="Phát âm" title="Phát âm" className={`${iconBtn} absolute right-4 top-4 border-transparent`}>
-            <SpeakerIcon />
-          </button>
-          {status && <span aria-hidden="true" className={`absolute right-[4.25rem] top-[1.6rem] h-2.5 w-2.5 rounded-full ${status === "k" ? "bg-emerald-500" : "bg-amber-500"}`} />}
-
-          <h2 className="break-words px-2 text-center text-5xl font-semibold tracking-tight text-slate-950 sm:text-6xl">{cur.w}</h2>
-
-          <div className="mt-8 flex h-12 w-full max-w-sm items-center justify-center">
-            {open ? (
-              <input
-                autoFocus
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === "Escape") {
-                    e.preventDefault();
-                    setOpenFor(null);
-                  }
-                }}
-                maxLength={300}
-                aria-label="Nghĩa"
-                placeholder="Nghĩa"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-center text-base text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-black focus:ring-4 focus:ring-black/10"
-              />
-            ) : (
-              <button type="button" onClick={toggleOpen} aria-label="Nghĩa" title="Nghĩa" className="relative text-slate-400 transition hover:text-slate-900">
-                <PencilIcon />
-                {note && <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-black" />}
-              </button>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="grid min-h-[22rem] place-items-center rounded-3xl border border-dashed border-slate-300 text-slate-500">
-          <div className="text-center">
-            <p className="text-lg font-medium text-slate-900">Đã thuộc hết</p>
-            <button type="button" onClick={() => setOnlyHard(false)} className="mt-3 rounded-full bg-black px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700">
-              Học lại tất cả
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="flex items-center justify-center gap-3">
-        <button type="button" onClick={() => go(-1)} disabled={!cur} aria-label="Từ trước" title="Từ trước (←)" className={iconBtn}>
-          <ArrowLeft />
-        </button>
-        <button type="button" onClick={() => mark("h")} disabled={!cur} aria-label="Chưa thuộc" title="Chưa thuộc (↓)" className={`${iconBtn} !h-12 !w-12 hover:!border-amber-500 hover:!text-amber-600`}>
-          <CrossIcon />
-        </button>
-        <button type="button" onClick={() => mark("k")} disabled={!cur} aria-label="Đã thuộc" title="Đã thuộc (↑)" className="grid h-12 w-12 place-items-center rounded-full bg-black text-white transition hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-40">
-          <CheckIcon />
-        </button>
-        <button type="button" onClick={() => go(1)} disabled={!cur} aria-label="Từ sau" title="Từ sau (→)" className={iconBtn}>
-          <ArrowRight />
-        </button>
-      </div>
-
-      <form onSubmit={jump} className="mx-auto max-w-xs">
+    <div className="mx-auto flex w-full max-w-md flex-col gap-4">
+      <label className="flex h-[42px] w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-slate-500 transition focus-within:border-slate-950 focus-within:ring-4 focus-within:ring-black/10">
+        <SearchIcon />
         <input
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setWord("");
+            setDir(1);
+          }}
           placeholder="Tìm từ"
           aria-label="Tìm từ"
           autoComplete="off"
           autoCapitalize="none"
-          className="w-full rounded-full border border-slate-200 bg-white px-4 py-2 text-center text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-black focus:ring-4 focus:ring-black/10"
+          className="min-w-0 flex-1 border-0 bg-transparent text-sm text-slate-950 outline-none placeholder:text-slate-400"
         />
-      </form>
+      </label>
+
+      <div className="flex flex-wrap gap-1.5 p-0.5">
+        {([...["all", ...LEVELS]] as LevelFilter[]).map((l) => (
+          <button key={l} type="button" onClick={() => changeLevel(l)} aria-pressed={level === l} className={chip(level === l)}>
+            {l === "all" ? "Tất cả" : l}
+          </button>
+        ))}
+        <span className="mx-0.5 my-1 w-px flex-none bg-slate-200" />
+        <button
+          type="button"
+          onClick={() => {
+            setOnlyHard((v) => !v);
+            setWord("");
+            setDir(1);
+          }}
+          aria-pressed={onlyHard}
+          className={chip(onlyHard)}
+        >
+          Chưa thuộc
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setSeed((x) => (x === null ? Math.floor(Math.random() * 2 ** 31) : null));
+            setSpin((n) => n + 1);
+            setWord("");
+            setDir(1);
+          }}
+          aria-pressed={seed !== null}
+          aria-label="Trộn từ"
+          title="Trộn từ"
+          className={chip(seed !== null)}
+        >
+          <span key={spin} className={`grid place-items-center ${spin ? "spin-once" : ""}`}>
+            <ShuffleIcon />
+          </span>
+        </button>
+      </div>
+
+      <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-500">
+        <b className="tabular-nums text-slate-950">{known}</b>
+        <div className="fc-bar relative h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200">
+          <i className="absolute inset-y-0 left-0 overflow-hidden rounded-full bg-slate-950 transition-[width] duration-700 ease-[cubic-bezier(.3,1.3,.4,1)]" style={{ width: `${pct}%` }} />
+        </div>
+        <span className="tabular-nums">
+          <b className="text-slate-950">{deck.length ? idx + 1 : 0}</b> / {deck.length}
+        </span>
+      </div>
+
+      <div className="fc-stage" ref={stageRef}>
+        {cur ? (
+          <>
+            <div key={cur.w} ref={cardRef} onClick={onCardClick} className={`fc-card select-none ${flipped ? "flip" : ""} ${dir > 0 ? "in-r" : dir < 0 ? "in-l" : ""}`}>
+              <div className="fc-face">
+                <span className={tag}>{cur.l}</span>
+                <button
+                  key={talk}
+                  type="button"
+                  onClick={sayIt}
+                  aria-label="Phát âm"
+                  title="Phát âm"
+                  className={`fc-speak absolute right-2.5 top-2.5 z-[2] grid h-9 w-9 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-950 ${talk ? "talk" : ""} ${focusRing}`}
+                >
+                  <SpeakerIcon />
+                </button>
+                <h2 className="break-words text-[clamp(40px,12vw,58px)] font-bold leading-[1.05] tracking-[-0.035em] text-slate-950">{cur.w}</h2>
+                {detail && <p className="mt-2.5 text-[15px] text-slate-500">{detail.p}</p>}
+                <div className="fc-hint">
+                  <TapIcon />
+                  Chạm để lật
+                </div>
+              </div>
+              <div className="fc-face fc-back">
+                <span className={tag}>{cur.l}</span>
+                {editing ? (
+                  <input
+                    autoFocus
+                    defaultValue={meaning}
+                    maxLength={300}
+                    aria-label="Nghĩa"
+                    placeholder="Nghĩa"
+                    onFocus={(e) => e.currentTarget.select()}
+                    onBlur={(e) => {
+                      const v = e.currentTarget.value.trim();
+                      setNote(v === (detail?.m ?? "") ? "" : v);
+                      setEditFor(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                      else if (e.key === "Escape") {
+                        e.currentTarget.value = meaning;
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    className="z-[2] w-full border-0 border-b-2 border-slate-950 bg-transparent p-1 text-center text-2xl font-semibold text-slate-950 outline-none placeholder:text-slate-300"
+                  />
+                ) : meaning ? (
+                  <p className="break-words text-[clamp(26px,7vw,34px)] font-semibold tracking-[-0.01em] text-slate-950">{meaning}</p>
+                ) : (
+                  <p className="text-base text-slate-400">Chưa có nghĩa</p>
+                )}
+                {detail && !editing && <p className="mt-3.5 max-w-[30ch] text-sm leading-[1.45] text-slate-500">{detail.e}</p>}
+                {!editing && (
+                  <button
+                    type="button"
+                    onClick={() => cur && setEditFor(cur.w)}
+                    className={`z-[2] mt-[18px] flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[13px] text-slate-500 transition hover:border-slate-950 hover:text-slate-950 ${focusRing}`}
+                  >
+                    <PencilIcon />
+                    <span>{meaning ? "Sửa nghĩa" : "Thêm nghĩa"}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+            {fx && (
+              <div key={fx.n} aria-hidden="true" className={`fc-stamp go ${fx.k}`}>
+                {fx.k === "ok" ? <CheckIcon className="h-20 w-20" /> : <CrossIcon className="h-20 w-20" />}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-[26px] border-[1.5px] border-dashed border-slate-200 text-sm text-slate-500">
+            <BookIcon />
+            {onlyHard && !q ? (
+              <>
+                <span>Đã thuộc hết</span>
+                <button type="button" onClick={() => setOnlyHard(false)} className={`mt-1 rounded-full bg-black px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700 ${focusRing}`}>
+                  Học lại tất cả
+                </button>
+              </>
+            ) : (
+              <span>Không có từ nào ở đây</span>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center gap-1.5 self-center rounded-full border border-slate-200 bg-white p-1.5 shadow-[0_14px_34px_-18px_rgba(0,0,0,.28)]">
+        <button type="button" onClick={() => go(-1)} disabled={!cur} aria-label="Từ trước" title="Từ trước (←)" className={`${ctlBtn} h-[42px] w-[42px]`}>
+          <ArrowLeft />
+        </button>
+        <button type="button" onClick={() => mark("h")} disabled={!cur} aria-label="Chưa thuộc" title="Chưa thuộc (↓)" className={`${ctlBtn} h-14 w-14 hover:-rotate-[8deg]`}>
+          <CrossIcon className="h-[22px] w-[22px]" />
+        </button>
+        <button type="button" onClick={() => mark("k")} disabled={!cur} aria-label="Đã thuộc" title="Đã thuộc (↑)" className={`${ctlBtn} h-14 w-14 !text-slate-950 hover:rotate-[8deg] hover:!bg-slate-950 hover:!text-white`}>
+          <CheckIcon className="h-[22px] w-[22px]" />
+        </button>
+        <button type="button" onClick={() => go(1)} disabled={!cur} aria-label="Từ sau" title="Từ sau (→)" className={`${ctlBtn} h-[42px] w-[42px]`}>
+          <ArrowRight />
+        </button>
+      </div>
     </div>
   );
 }
@@ -405,7 +526,7 @@ export function EnglishUtility() {
   const { user, loading } = useAuth();
   const admin = useQuery<boolean>(`english-admin:${user?.id ?? "anon"}`, () => (user ? isCalendarAdmin() : Promise.resolve(false)));
 
-  if (loading || (user && admin.status === "loading")) return <div className="mx-auto h-96 w-full max-w-2xl animate-pulse rounded-3xl bg-slate-100" />;
+  if (loading || (user && admin.status === "loading")) return <div className="mx-auto h-96 w-full max-w-md animate-pulse rounded-3xl bg-slate-100" />;
   if (!user || admin.status !== "success" || !admin.data) {
     return <p className="mx-auto max-w-md rounded-3xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 shadow-sm">Tiện ích này chỉ dành cho admin.</p>;
   }
