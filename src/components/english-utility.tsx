@@ -49,6 +49,11 @@ const PencilIcon = () => (
     <path d="m13.5 6.5 4 4" />
   </Ico>
 );
+const PhoneticIcon = () => (
+  <Ico>
+    <path d="M10 4 7 20M17 4l-3 16" />
+  </Ico>
+);
 const ShuffleIcon = () => (
   <Ico>
     <path d="M3 7h3.5c5 0 5 10 10 10H21M3 17h3.5c1.6 0 2.8-.7 3.7-1.8M21 7h-4.5c-1.6 0-2.8.7-3.7 1.8" />
@@ -451,6 +456,28 @@ function Deck({ userId }: { userId: string }) {
               </div>
               <div className="fc-face fc-back">
                 <span className={tag}>{cur.l}</span>
+                {!editing && (
+                  <div className="absolute right-2.5 top-2.5 z-[2] flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setEditFor({ w: cur.w, f: "m" })}
+                      aria-label={meaning ? "Sửa nghĩa" : "Thêm nghĩa"}
+                      title={meaning ? "Sửa nghĩa" : "Thêm nghĩa"}
+                      className={`grid h-8 w-8 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-950 ${focusRing}`}
+                    >
+                      <PencilIcon />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditFor({ w: cur.w, f: "p" })}
+                      aria-label={phonetic ? "Sửa phiên âm" : "Thêm phiên âm"}
+                      title={phonetic ? "Sửa phiên âm" : "Thêm phiên âm"}
+                      className={`grid h-8 w-8 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-950 ${focusRing}`}
+                    >
+                      <PhoneticIcon />
+                    </button>
+                  </div>
+                )}
                 {editing === "m" ? (
                   <input
                     autoFocus
@@ -504,26 +531,6 @@ function Deck({ userId }: { userId: string }) {
                   <p className="mt-2.5 text-[15px] text-slate-500">{phonetic || <span className="text-slate-300">Chưa có phiên âm</span>}</p>
                 )}
                 {detail && !editing && <p className="mt-2.5 max-w-[30ch] text-sm leading-[1.45] text-slate-500">{detail.e}</p>}
-                {!editing && (
-                  <div className="z-[2] mt-4 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => cur && setEditFor({ w: cur.w, f: "m" })}
-                      className={`flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[13px] text-slate-500 transition hover:border-slate-950 hover:text-slate-950 ${focusRing}`}
-                    >
-                      <PencilIcon />
-                      <span>{meaning ? "Sửa nghĩa" : "Thêm nghĩa"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => cur && setEditFor({ w: cur.w, f: "p" })}
-                      className={`flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[13px] text-slate-500 transition hover:border-slate-950 hover:text-slate-950 ${focusRing}`}
-                    >
-                      <PencilIcon />
-                      <span>{phonetic ? "Sửa phiên âm" : "Thêm phiên âm"}</span>
-                    </button>
-                  </div>
-                )}
               </div>
             </div>
             {fx && (
