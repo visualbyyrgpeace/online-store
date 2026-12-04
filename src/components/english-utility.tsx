@@ -162,7 +162,7 @@ function Deck({ userId }: { userId: string }) {
   const [onlyHard, setOnlyHard] = useState(false);
   const [seed, setSeed] = useState<number | null>(null);
   const [flipFor, setFlipFor] = useState<string | null>(null);
-  const [editFor, setEditFor] = useState<string | null>(null);
+  const [editFor, setEditFor] = useState<{ w: string; f: "m" | "p" } | null>(null);
   const [query, setQuery] = useState("");
   const [dir, setDir] = useState<1 | -1 | 0>(0);
   const [fx, setFx] = useState<{ k: "ok" | "no"; n: number } | null>(null);
@@ -291,7 +291,7 @@ function Deck({ userId }: { userId: string }) {
   );
 
   const flipped = !!cur && flipFor === cur.w;
-  const editing = !!cur && editFor === cur.w;
+  const editing = cur && editFor?.w === cur.w ? editFor.f : null;
   const toggleFlip = useCallback(() => {
     if (cur) setFlipFor((o) => (o === cur.w ? null : cur.w));
   }, [cur]);
@@ -322,6 +322,7 @@ function Deck({ userId }: { userId: string }) {
 
   const detail = cur ? DETAILS[cur.w] : undefined;
   const meaning = cur ? (data.n[cur.w] ?? detail?.m ?? "") : "";
+  const phonetic = cur ? (data.p[cur.w] ?? detail?.p ?? "") : "";
   const onCardClick = (e: ReactMouseEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button, input, a")) return;
     toggleFlip();
@@ -334,6 +335,16 @@ function Deck({ userId }: { userId: string }) {
       if (v) n[w] = v.slice(0, 300);
       else delete n[w];
       return { ...d, n };
+    });
+  };
+  const setPhon = (v: string) => {
+    if (!cur) return;
+    const w = cur.w;
+    update((d) => {
+      const p = { ...d.p };
+      if (v) p[w] = v.slice(0, 100);
+      else delete p[w];
+      return { ...d, p };
     });
   };
   const sayIt = () => {
@@ -432,7 +443,7 @@ function Deck({ userId }: { userId: string }) {
                   <SpeakerIcon />
                 </button>
                 <h2 className="break-words text-[clamp(40px,12vw,58px)] font-bold leading-[1.05] tracking-[-0.035em] text-slate-950">{cur.w}</h2>
-                {detail && <p className="mt-2.5 text-[15px] text-slate-500">{detail.p}</p>}
+                {phonetic && <p className="mt-2.5 text-[15px] text-slate-500">{phonetic}</p>}
                 <div className="fc-hint">
                   <TapIcon />
                   Chạm để lật
@@ -440,7 +451,7 @@ function Deck({ userId }: { userId: string }) {
               </div>
               <div className="fc-face fc-back">
                 <span className={tag}>{cur.l}</span>
-                {editing ? (
+                {editing === "m" ? (
                   <input
                     autoFocus
                     defaultValue={meaning}
@@ -467,16 +478,51 @@ function Deck({ userId }: { userId: string }) {
                 ) : (
                   <p className="text-base text-slate-400">Chưa có nghĩa</p>
                 )}
-                {detail && !editing && <p className="mt-3.5 max-w-[30ch] text-sm leading-[1.45] text-slate-500">{detail.e}</p>}
+                {editing === "p" ? (
+                  <input
+                    autoFocus
+                    defaultValue={phonetic}
+                    maxLength={100}
+                    aria-label="Phiên âm"
+                    placeholder="/phiên âm/"
+                    onFocus={(e) => e.currentTarget.select()}
+                    onBlur={(e) => {
+                      const v = e.currentTarget.value.trim();
+                      setPhon(v === (detail?.p ?? "") ? "" : v);
+                      setEditFor(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                      else if (e.key === "Escape") {
+                        e.currentTarget.value = phonetic;
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    className="z-[2] mt-3 w-full max-w-[16rem] border-0 border-b-2 border-slate-950 bg-transparent p-1 text-center text-base text-slate-950 outline-none placeholder:text-slate-300"
+                  />
+                ) : (
+                  <p className="mt-2.5 text-[15px] text-slate-500">{phonetic || <span className="text-slate-300">Chưa có phiên âm</span>}</p>
+                )}
+                {detail && !editing && <p className="mt-2.5 max-w-[30ch] text-sm leading-[1.45] text-slate-500">{detail.e}</p>}
                 {!editing && (
-                  <button
-                    type="button"
-                    onClick={() => cur && setEditFor(cur.w)}
-                    className={`z-[2] mt-[18px] flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[13px] text-slate-500 transition hover:border-slate-950 hover:text-slate-950 ${focusRing}`}
-                  >
-                    <PencilIcon />
-                    <span>{meaning ? "Sửa nghĩa" : "Thêm nghĩa"}</span>
-                  </button>
+                  <div className="z-[2] mt-4 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => cur && setEditFor({ w: cur.w, f: "m" })}
+                      className={`flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[13px] text-slate-500 transition hover:border-slate-950 hover:text-slate-950 ${focusRing}`}
+                    >
+                      <PencilIcon />
+                      <span>{meaning ? "Sửa nghĩa" : "Thêm nghĩa"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => cur && setEditFor({ w: cur.w, f: "p" })}
+                      className={`flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[13px] text-slate-500 transition hover:border-slate-950 hover:text-slate-950 ${focusRing}`}
+                    >
+                      <PencilIcon />
+                      <span>{phonetic ? "Sửa phiên âm" : "Thêm phiên âm"}</span>
+                    </button>
+                  </div>
                 )}
               </div>
             </div>

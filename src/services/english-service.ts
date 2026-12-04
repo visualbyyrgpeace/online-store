@@ -1,21 +1,25 @@
 import { createClient } from "@/lib/supabase/client";
 
-/** s: trạng thái từng từ ("k" = đã thuộc, "h" = chưa thuộc); n: nghĩa admin tự điền; t: thời điểm sửa gần nhất (ms). */
-export type EnglishData = { s: Record<string, "k" | "h">; n: Record<string, string>; t: number };
+/** s: trạng thái từng từ ("k" = đã thuộc, "h" = chưa thuộc); n: nghĩa admin tự điền; p: phiên âm admin tự điền; t: thời điểm sửa gần nhất (ms). */
+export type EnglishData = { s: Record<string, "k" | "h">; n: Record<string, string>; p: Record<string, string>; t: number };
 
-export const EMPTY_ENGLISH_DATA: EnglishData = { s: {}, n: {}, t: 0 };
+export const EMPTY_ENGLISH_DATA: EnglishData = { s: {}, n: {}, p: {}, t: 0 };
 
 export function normalizeEnglishData(raw: unknown): EnglishData {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const s: EnglishData["s"] = {};
   const n: EnglishData["n"] = {};
+  const p: EnglishData["p"] = {};
   if (o.s && typeof o.s === "object") {
     for (const [k, v] of Object.entries(o.s as Record<string, unknown>)) if (v === "k" || v === "h") s[k] = v;
   }
   if (o.n && typeof o.n === "object") {
     for (const [k, v] of Object.entries(o.n as Record<string, unknown>)) if (typeof v === "string" && v) n[k] = v.slice(0, 300);
   }
-  return { s, n, t: typeof o.t === "number" && Number.isFinite(o.t) ? o.t : 0 };
+  if (o.p && typeof o.p === "object") {
+    for (const [k, v] of Object.entries(o.p as Record<string, unknown>)) if (typeof v === "string" && v) p[k] = v.slice(0, 100);
+  }
+  return { s, n, p, t: typeof o.t === "number" && Number.isFinite(o.t) ? o.t : 0 };
 }
 
 /** Đọc tiến độ trên máy chủ. ok = false khi lỗi hoặc chưa chạy migration (khi đó app vẫn học bình thường, chỉ lưu trên máy). */
