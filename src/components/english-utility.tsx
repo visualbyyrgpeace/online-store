@@ -54,6 +54,11 @@ const PhoneticIcon = () => (
     <path d="M10 4 7 20M17 4l-3 16" />
   </Ico>
 );
+const NoteIcon = () => (
+  <Ico>
+    <path d="M5 7h14M5 12h14M5 17h9" />
+  </Ico>
+);
 const ShuffleIcon = () => (
   <Ico>
     <path d="M3 7h3.5c5 0 5 10 10 10H21M3 17h3.5c1.6 0 2.8-.7 3.7-1.8M21 7h-4.5c-1.6 0-2.8.7-3.7 1.8" />
@@ -167,7 +172,7 @@ function Deck({ userId }: { userId: string }) {
   const [onlyHard, setOnlyHard] = useState(false);
   const [seed, setSeed] = useState<number | null>(null);
   const [flipFor, setFlipFor] = useState<string | null>(null);
-  const [editFor, setEditFor] = useState<{ w: string; f: "m" | "p" } | null>(null);
+  const [editFor, setEditFor] = useState<{ w: string; f: "m" | "p" | "g" } | null>(null);
   const [query, setQuery] = useState("");
   const [dir, setDir] = useState<1 | -1 | 0>(0);
   const [fx, setFx] = useState<{ k: "ok" | "no"; n: number } | null>(null);
@@ -328,6 +333,7 @@ function Deck({ userId }: { userId: string }) {
   const detail = cur ? DETAILS[cur.w] : undefined;
   const meaning = cur ? (data.n[cur.w] ?? detail?.m ?? "") : "";
   const phonetic = cur ? (data.p[cur.w] ?? detail?.p ?? "") : "";
+  const explain = cur ? (data.g[cur.w] ?? "") : "";
   const onCardClick = (e: ReactMouseEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button, input, a")) return;
     toggleFlip();
@@ -350,6 +356,16 @@ function Deck({ userId }: { userId: string }) {
       if (v) p[w] = v.slice(0, 100);
       else delete p[w];
       return { ...d, p };
+    });
+  };
+  const setExplain = (v: string) => {
+    if (!cur) return;
+    const w = cur.w;
+    update((d) => {
+      const g = { ...d.g };
+      if (v) g[w] = v.slice(0, 300);
+      else delete g[w];
+      return { ...d, g };
     });
   };
   const sayIt = () => {
@@ -476,6 +492,15 @@ function Deck({ userId }: { userId: string }) {
                     >
                       <PhoneticIcon />
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditFor({ w: cur.w, f: "g" })}
+                      aria-label={explain ? "Sửa giải thích" : "Thêm giải thích"}
+                      title={explain ? "Sửa giải thích" : "Thêm giải thích"}
+                      className={`grid h-8 w-8 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-950 ${focusRing}`}
+                    >
+                      <NoteIcon />
+                    </button>
                   </div>
                 )}
                 {editing === "m" ? (
@@ -504,6 +529,33 @@ function Deck({ userId }: { userId: string }) {
                   <p className="break-words text-[clamp(26px,7vw,34px)] font-semibold tracking-[-0.01em] text-slate-950">{meaning}</p>
                 ) : (
                   <p className="text-base text-slate-400">Chưa có nghĩa</p>
+                )}
+                {editing === "g" ? (
+                  <textarea
+                    autoFocus
+                    defaultValue={explain}
+                    maxLength={300}
+                    rows={3}
+                    aria-label="Giải thích"
+                    placeholder="Giải thích"
+                    onFocus={(e) => e.currentTarget.select()}
+                    onBlur={(e) => {
+                      setExplain(e.currentTarget.value.trim());
+                      setEditFor(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        e.currentTarget.blur();
+                      } else if (e.key === "Escape") {
+                        e.currentTarget.value = explain;
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    className="z-[2] mt-3 w-full resize-none rounded-xl border border-slate-300 bg-transparent p-2 text-center text-sm text-slate-950 outline-none placeholder:text-slate-300 focus:border-slate-950"
+                  />
+                ) : (
+                  explain && <p className="mt-2 line-clamp-4 max-w-[32ch] whitespace-pre-line break-words text-xs leading-[1.5] text-slate-500">{explain}</p>
                 )}
                 {editing === "p" ? (
                   <input
