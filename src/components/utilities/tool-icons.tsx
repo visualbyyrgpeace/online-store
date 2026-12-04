@@ -313,3 +313,9 @@ export const BookIcon = (p: IconProps) => (
     <path d="M9 8h6M9 12h4" />
   </Svg>
 );
+
+export const ScaleIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />
+  </Svg>
+);
