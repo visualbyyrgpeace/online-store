@@ -305,3 +305,12 @@ export const LibraryIcon = (p: IconProps) => (
     <rect x="13.5" y="13.5" width="7" height="7" rx="1.8" />
   </Svg>
 );
+
+export const ScaleIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M14 4h6v6" />
+    <path d="M10 20H4v-6" />
+    <path d="M20 4l-7 7" />
+    <path d="M4 20l7-7" />
+  </Svg>
+);

@@ -5,12 +5,13 @@ import { applyPalette, GIFEncoder, quantize } from "gifenc";
 import TimelineTrimmer from "./timeline-trimmer";
 import { useAuth } from "@/hooks/use-auth";
 import { recordGifGeneration } from "@/services/gif-history-service";
-import { DownloadIcon, FilmIcon, PauseIcon, PlayIcon, UploadIcon } from "@/components/utilities/tool-icons";
+import { DownloadIcon, FilmIcon, PauseIcon, PlayIcon, ScaleIcon, UploadIcon } from "@/components/utilities/tool-icons";
 import { exportFileName } from "@/utils/file-name";
 
-type CropBox = { x: number; y: number; size: number };
+// Toạ độ và kích thước vùng cắt, tính theo tỉ lệ (0–1) so với chiều rộng/cao của video.
+type CropBox = { x: number; y: number; w: number; h: number };
 type CaptionPosition = { x: number; y: number };
-type Edge = "nw" | "ne" | "sw" | "se";
+type Edge = "nw" | "ne" | "sw" | "se" | "n" | "s" | "e" | "w";
 type QualityId = "light" | "balanced" | "sharp";
 
 const LIMIT = 1_000_000;
@@ -38,6 +39,25 @@ const CAPTION_SPOTS: { label: string; y: number }[] = [
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const MIN_CROP = 0.2; // cạnh nhỏ nhất của vùng cắt = 20% cạnh ngắn của video
+
+// Vùng cắt vuông (mặc định), nằm giữa khung hình.
+function squareBox(width: number, height: number, scale = 1): CropBox {
+  const side = Math.min(width, height) * scale;
+  return { x: (width - side) / 2 / width, y: (height - side) / 2 / height, w: side / width, h: side / height };
+}
+
+const EDGE_HANDLES: { edge: Edge; corner: boolean; className: string }[] = [
+  { edge: "nw", corner: true, className: "-left-4 -top-4 cursor-nwse-resize" },
+  { edge: "ne", corner: true, className: "-right-4 -top-4 cursor-nesw-resize" },
+  { edge: "sw", corner: true, className: "-bottom-4 -left-4 cursor-nesw-resize" },
+  { edge: "se", corner: true, className: "-bottom-4 -right-4 cursor-nwse-resize" },
+  { edge: "n", corner: false, className: "-top-4 left-1/2 -translate-x-1/2 cursor-ns-resize" },
+  { edge: "s", corner: false, className: "-bottom-4 left-1/2 -translate-x-1/2 cursor-ns-resize" },
+  { edge: "w", corner: false, className: "-left-4 top-1/2 -translate-y-1/2 cursor-ew-resize" },
+  { edge: "e", corner: false, className: "-right-4 top-1/2 -translate-y-1/2 cursor-ew-resize" },
+];
 
 function seek(video: HTMLVideoElement, time: number) {
   return new Promise<void>((resolve, reject) => {
@@ -103,22 +123,22 @@ async function makeFilmstrip(src: string, duration: number, isCancelled: () => b
   }
 }
 
-function drawCaption(ctx: CanvasRenderingContext2D, text: string, size: number, position: CaptionPosition, fontPercent: number) {
+function drawCaption(ctx: CanvasRenderingContext2D, text: string, width: number, height: number, position: CaptionPosition, fontPercent: number) {
   if (!text.trim()) return;
   ctx.save();
-  const font = Math.max(5, Math.round(size * fontPercent / 100));
+  const font = Math.max(5, Math.round(width * fontPercent / 100));
   ctx.font = `bold ${font}px Arial, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
-  ctx.lineWidth = Math.max(2, size * 0.012);
+  ctx.lineWidth = Math.max(2, width * 0.012);
   ctx.strokeStyle = "#000";
   ctx.fillStyle = "#fff";
   const lines: string[] = [];
   let line = "";
   for (const word of text.trim().split(/\s+/)) {
     const next = line ? line + " " + word : word;
-    if (line && ctx.measureText(next).width > size * 0.9) {
+    if (line && ctx.measureText(next).width > width * 0.9) {
       lines.push(line);
       line = word;
       if (lines.length === 2) break;
@@ -126,18 +146,22 @@ function drawCaption(ctx: CanvasRenderingContext2D, text: string, size: number, 
   }
   if (line && lines.length < 3) lines.push(line);
   const step = font * 1.15;
-  const centerX = position.x * size;
-  const centerY = position.y * size;
+  const centerX = position.x * width;
+  const centerY = position.y * height;
   lines.forEach((item, i) => {
     const y = centerY + (i - (lines.length - 1) / 2) * step;
-    ctx.strokeText(item, centerX, y, size * 0.92);
-    ctx.fillText(item, centerX, y, size * 0.92);
+    ctx.strokeText(item, centerX, y, width * 0.92);
+    ctx.fillText(item, centerX, y, width * 0.92);
   });
   ctx.restore();
 }
 
 function encode(frames: ImageData[], profile: Profile, seconds: number) {
-  const [size, fps, colors] = profile;
+  const [longSide, fps, colors] = profile;
+  // Cạnh dài nhất của GIF = longSide, giữ nguyên tỉ lệ của vùng cắt (vuông hoặc chữ nhật).
+  const ratio = longSide / Math.max(frames[0]!.width, frames[0]!.height);
+  const outW = Math.max(1, Math.round(frames[0]!.width * ratio));
+  const outH = Math.max(1, Math.round(frames[0]!.height * ratio));
   const count = Math.max(1, Math.min(frames.length, Math.ceil(seconds * fps)));
   const chosen = Array.from({ length: count }, (_, i) =>
     frames[Math.round(i * (frames.length - 1) / Math.max(1, count - 1))]!,
@@ -153,22 +177,25 @@ function encode(frames: ImageData[], profile: Profile, seconds: number) {
   const palette = quantize(new Uint8Array(sample), colors, { format: "rgb565" });
   const gif = GIFEncoder();
   const out = document.createElement("canvas");
-  out.width = out.height = size;
+  out.width = outW;
+  out.height = outH;
   const ctx = out.getContext("2d", { willReadFrequently: true })!;
   const source = document.createElement("canvas");
   const sourceCtx = source.getContext("2d")!;
   chosen.forEach((frame, i) => {
-    source.width = source.height = frame.width;
+    source.width = frame.width;
+    source.height = frame.height;
     sourceCtx.putImageData(frame, 0, 0);
-    ctx.clearRect(0, 0, size, size);
-    ctx.drawImage(source, 0, 0, size, size);
-    gif.writeFrame(applyPalette(ctx.getImageData(0, 0, size, size).data, palette), size, size, {
+    ctx.clearRect(0, 0, outW, outH);
+    ctx.drawImage(source, 0, 0, outW, outH);
+    gif.writeFrame(applyPalette(ctx.getImageData(0, 0, outW, outH).data, palette), outW, outH, {
       palette, delay: Math.max(20, Math.round(1000 / fps)), repeat: i === 0 ? 0 : undefined,
     });
   });
   gif.finish();
   const bytes = gif.bytes();
-  return new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: "image/gif" });
+  const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: "image/gif" });
+  return { blob, width: outW, height: outH };
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -197,7 +224,8 @@ export function VideoToGifUtility() {
   const [sourceName, setSourceName] = useState("");
   const [dimensions, setDimensions] = useState<[number, number] | null>(null);
   const [videoDuration, setVideoDuration] = useState(0);
-  const [cropBox, setCropBox] = useState<CropBox>({ x: 0, y: 0, size: 1 });
+  const [cropBox, setCropBox] = useState<CropBox>({ x: 0, y: 0, w: 1, h: 1 });
+  const [freeScale, setFreeScale] = useState(false);
   const [filmstripState, setFilmstripState] = useState<{ key: string; frames: string[] }>({ key: "", frames: [] });
   const [start, setStart] = useState(0);
   const [seconds, setSeconds] = useState(3);
@@ -285,7 +313,7 @@ export function VideoToGifUtility() {
     if (!file.type.startsWith("video/")) { setError("Chọn tệp video hợp lệ (MP4, MOV, WebM…)."); return; }
     if (file.size > MAX_VIDEO_MB * 1024 * 1024) { setError(`Video tối đa ${MAX_VIDEO_MB} MB.`); return; }
     setError(""); setHistoryWarning(""); setGif(""); setDimensions(null); setVideoDuration(0);
-    setPreviewPlaying(false); setStart(0); setCaption("");
+    setPreviewPlaying(false); setStart(0); setCaption(""); setFreeScale(false);
     setSourceName(file.name);
     setName(file.name.replace(/\.[^.]+$/, "") || "video");
     setSource(URL.createObjectURL(file));
@@ -295,7 +323,7 @@ export function VideoToGifUtility() {
   function startOver() {
     stopPreview();
     setSource(""); setGif(""); setGifName(""); setName("video"); setSourceName("");
-    setDimensions(null); setVideoDuration(0); setCropBox({ x: 0, y: 0, size: 1 });
+    setDimensions(null); setVideoDuration(0); setCropBox({ x: 0, y: 0, w: 1, h: 1 }); setFreeScale(false);
     setFilmstripState({ key: "", frames: [] });
     setStart(0); setSeconds(3); setCaption(""); setCaptionPosition({ x: 0.5, y: 0.84 }); setCaptionSize(9);
     setBytes(0); setQualityLabel(""); setProgress({ pct: 0, text: "" }); setPlayhead(0);
@@ -318,20 +346,37 @@ export function VideoToGifUtility() {
     }
     const width = video.videoWidth;
     const height = video.videoHeight;
-    const short = Math.min(width, height);
     setDimensions([width, height]);
     setVideoDuration(video.duration);
     setSeconds(Math.min(3, MAX_SECONDS, video.duration));
     setStart(0);
-    setCropBox({ x: (width - short) / 2 / width, y: (height - short) / 2 / height, size: 1 });
+    setCropBox(squareBox(width, height));
   }
 
-  function fitCrop(size: number) {
+  function fitCrop(scale: number) {
     if (!dimensions) return;
     const [width, height] = dimensions;
-    const short = Math.min(width, height);
-    const side = short * size;
-    setCropBox({ x: (width - side) / 2 / width, y: (height - side) / 2 / height, size });
+    if (!freeScale) { setCropBox(squareBox(width, height, scale)); return; }
+    // Chế độ scale tự do: vùng cắt giữ tỉ lệ khung video, thu nhỏ theo hệ số.
+    setCropBox({ x: (1 - scale) / 2, y: (1 - scale) / 2, w: scale, h: scale });
+  }
+
+  // Bật/tắt scale tự do. Tắt thì đưa vùng cắt về hình vuông (giữ nguyên tâm hiện tại).
+  function toggleFreeScale() {
+    if (!dimensions) return;
+    if (freeScale) {
+      const [width, height] = dimensions;
+      const side = Math.min(cropBox.w * width, cropBox.h * height);
+      const cx = (cropBox.x + cropBox.w / 2) * width;
+      const cy = (cropBox.y + cropBox.h / 2) * height;
+      setCropBox({
+        x: clamp(cx - side / 2, 0, width - side) / width,
+        y: clamp(cy - side / 2, 0, height - side) / height,
+        w: side / width,
+        h: side / height,
+      });
+    }
+    setFreeScale(!freeScale);
   }
 
   function beginCrop(event: PointerEvent<HTMLElement>, mode: "move" | "resize", edge: Edge = "se") {
@@ -346,33 +391,54 @@ export function VideoToGifUtility() {
     if (!drag || !rect || !dimensions) return;
     const [width, height] = dimensions;
     const short = Math.min(width, height);
+    const minPx = short * MIN_CROP;
+    const dx = (event.clientX - drag.x) / rect.width * width;
+    const dy = (event.clientY - drag.y) / rect.height * height;
+    const left0 = drag.box.x * width;
+    const top0 = drag.box.y * height;
+    const boxW = drag.box.w * width;
+    const boxH = drag.box.h * height;
+
     if (drag.mode === "move") {
-      const side = short * drag.box.size;
-      const left = drag.box.x * width + (event.clientX - drag.x) / rect.width * width;
-      const top = drag.box.y * height + (event.clientY - drag.y) / rect.height * height;
       setCropBox({
         ...drag.box,
-        x: clamp(left, 0, width - side) / width,
-        y: clamp(top, 0, height - side) / height,
+        x: clamp(left0 + dx, 0, width - boxW) / width,
+        y: clamp(top0 + dy, 0, height - boxH) / height,
       });
       return;
     }
+
     const west = drag.edge.includes("w");
+    const east = drag.edge.includes("e");
     const north = drag.edge.includes("n");
-    const left = drag.box.x * width;
-    const top = drag.box.y * height;
-    const oldSide = short * drag.box.size;
-    const anchorX = west ? left + oldSide : left;
-    const anchorY = north ? top + oldSide : top;
-    const dx = (event.clientX - drag.x) / rect.width * width;
-    const dy = (event.clientY - drag.y) / rect.height * height;
+    const south = drag.edge.includes("s");
+
+    if (freeScale) {
+      // Scale tự do: mỗi cạnh được kéo độc lập → ra chữ nhật tuỳ ý.
+      let left = left0;
+      let top = top0;
+      let right = left0 + boxW;
+      let bottom = top0 + boxH;
+      if (west) left = clamp(left0 + dx, 0, right - minPx);
+      if (east) right = clamp(right + dx, left + minPx, width);
+      if (north) top = clamp(top0 + dy, 0, bottom - minPx);
+      if (south) bottom = clamp(bottom + dy, top + minPx, height);
+      setCropBox({ x: left / width, y: top / height, w: (right - left) / width, h: (bottom - top) / height });
+      return;
+    }
+
+    // Mặc định: giữ hình vuông.
+    const oldSide = boxW;
+    const anchorX = west ? left0 + oldSide : left0;
+    const anchorY = north ? top0 + oldSide : top0;
     const sideDelta = ((west ? -dx : dx) + (north ? -dy : dy)) / 2;
     const maxSide = Math.min(short, west ? anchorX : width - anchorX, north ? anchorY : height - anchorY);
-    const nextSide = clamp(oldSide + sideDelta, short * 0.2, maxSide);
+    const nextSide = clamp(oldSide + sideDelta, minPx, maxSide);
     setCropBox({
       x: (west ? anchorX - nextSide : anchorX) / width,
       y: (north ? anchorY - nextSide : anchorY) / height,
-      size: nextSide / short,
+      w: nextSide / width,
+      h: nextSide / height,
     });
   }
 
@@ -407,27 +473,33 @@ export function VideoToGifUtility() {
     setBusy(true); setError(""); setHistoryWarning(""); setGif("");
     setProgress({ pct: 2, text: "Đọc video…" });
     const [width, height] = dimensions;
-    const side = Math.min(width, height) * cropBox.size;
+    const cropW = cropBox.w * width;
+    const cropH = cropBox.h * height;
     const sx = cropBox.x * width;
     const sy = cropBox.y * height;
     const length = Math.min(MAX_SECONDS, seconds, Math.max(0.2, videoDuration - start));
     const startIndex = QUALITIES.find((item) => item.id === quality)?.start ?? 2;
     const [captureSize, captureFps] = PROFILES[startIndex]!;
+    // Cạnh dài của khung hình thu = captureSize; cạnh còn lại theo tỉ lệ vùng cắt.
+    const captureRatio = captureSize / Math.max(cropW, cropH);
+    const captureW = Math.max(1, Math.round(cropW * captureRatio));
+    const captureH = Math.max(1, Math.round(cropH * captureRatio));
     const total = Math.max(2, Math.ceil(length * captureFps));
     let video: HTMLVideoElement | null = null;
     try {
       // Dùng một video riêng (không hiển thị) để việc đọc khung hình không làm giật phần xem thử.
       video = await loadVideo(source);
       const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = captureSize;
+      canvas.width = captureW;
+      canvas.height = captureH;
       const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
       const frames: ImageData[] = [];
       for (let i = 0; i < total; i++) {
         await seek(video, clamp(start + i / total * length, 0, Math.max(0, videoDuration - 0.05)));
-        ctx.clearRect(0, 0, captureSize, captureSize);
-        ctx.drawImage(video, sx, sy, side, side, 0, 0, captureSize, captureSize);
-        drawCaption(ctx, caption, captureSize, captionPosition, captionSize);
-        frames.push(ctx.getImageData(0, 0, captureSize, captureSize));
+        ctx.clearRect(0, 0, captureW, captureH);
+        ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, captureW, captureH);
+        drawCaption(ctx, caption, captureW, captureH, captionPosition, captionSize);
+        frames.push(ctx.getImageData(0, 0, captureW, captureH));
         setProgress({ pct: 5 + ((i + 1) / total) * 55, text: `Đọc khung hình ${i + 1}/${total}…` });
       }
       let result: Blob | undefined;
@@ -437,9 +509,9 @@ export function VideoToGifUtility() {
         await pause(16);
         const profile = PROFILES[i]!;
         const candidate = encode(frames, profile, length);
-        if (candidate.size <= LIMIT) {
-          result = candidate;
-          resultQuality = `${profile[0]}px · ${profile[1]} khung/giây`;
+        if (candidate.blob.size <= LIMIT) {
+          result = candidate.blob;
+          resultQuality = `${candidate.width}×${candidate.height}px · ${profile[1]} khung/giây`;
           break;
         }
       }
@@ -477,7 +549,6 @@ export function VideoToGifUtility() {
     }
   }
 
-  const cropSide = dimensions ? Math.min(dimensions[0], dimensions[1]) * cropBox.size : 0;
   const pill = "rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50";
 
   return (
@@ -530,8 +601,8 @@ export function VideoToGifUtility() {
                     style={{
                       left: `${cropBox.x * 100}%`,
                       top: `${cropBox.y * 100}%`,
-                      width: `${cropSide / dimensions[0] * 100}%`,
-                      height: `${cropSide / dimensions[1] * 100}%`,
+                      width: `${cropBox.w * 100}%`,
+                      height: `${cropBox.h * 100}%`,
                       containerType: "inline-size",
                     }}
                     onPointerDown={(event) => beginCrop(event, "move")}
@@ -554,20 +625,37 @@ export function VideoToGifUtility() {
                         {caption}
                       </div>
                     )}
-                    {(["nw", "ne", "sw", "se"] as const).map((edge) => (
+                    {EDGE_HANDLES.filter((handle) => handle.corner || freeScale).map((handle) => (
                       <span
-                        key={edge}
-                        data-edge={edge}
-                        onPointerDown={(event) => { event.stopPropagation(); beginCrop(event, "resize", edge); }}
-                        className={`absolute grid h-8 w-8 place-items-center ${edge.includes("n") ? "-top-4" : "-bottom-4"} ${edge.includes("w") ? "-left-4" : "-right-4"} ${edge === "nw" || edge === "se" ? "cursor-nwse-resize" : "cursor-nesw-resize"}`}
+                        key={handle.edge}
+                        data-edge={handle.edge}
+                        onPointerDown={(event) => { event.stopPropagation(); beginCrop(event, "resize", handle.edge); }}
+                        className={`absolute grid h-8 w-8 place-items-center ${handle.className}`}
                       >
-                        <span className="h-3.5 w-3.5 rounded-sm border border-slate-500 bg-white shadow" />
+                        <span
+                          className={`border border-slate-500 bg-white shadow ${
+                            handle.corner ? "h-3.5 w-3.5 rounded-sm"
+                              : handle.edge === "n" || handle.edge === "s" ? "h-2.5 w-6 rounded-full"
+                              : "h-6 w-2.5 rounded-full"
+                          }`}
+                        />
                       </span>
                     ))}
                   </div>
                 )}
               </div>
               <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={toggleFreeScale}
+                  disabled={!dimensions}
+                  aria-pressed={freeScale}
+                  aria-label="Scale tự do"
+                  title={freeScale ? "Đang scale tự do — bấm để quay về hình vuông" : "Scale tự do (kéo vùng cắt thành kích thước bất kỳ)"}
+                  className={`grid h-8 w-8 place-items-center rounded-full border transition disabled:opacity-50 ${freeScale ? "border-slate-900 bg-slate-950 text-white" : "border-slate-200 text-slate-700 hover:border-slate-400 hover:bg-slate-50"}`}
+                >
+                  <ScaleIcon className="h-4 w-4" />
+                </button>
                 <button type="button" onClick={() => fitCrop(1)} disabled={!dimensions} className={pill}>Vừa khung</button>
                 <button type="button" onClick={() => fitCrop(0.7)} disabled={!dimensions} className={pill}>Thu nhỏ vùng cắt</button>
                 <span className="mx-1 hidden h-4 w-px bg-slate-200 sm:block" />
