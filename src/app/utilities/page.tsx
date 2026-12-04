@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { EnglishAdminCard } from "@/components/english-admin-card";
 import { ArrowRightIcon, CalendarDaysIcon, ClipboardIcon, CubeIcon, FilmIcon, FolderIcon, FontIcon, FrameIcon, PromptIcon, QrIcon } from "@/components/utilities/tool-icons";
 
 export const metadata: Metadata = { title: "Tiện ích" };
@@ -106,6 +107,7 @@ export default function UtilitiesPage() {
             </span>
           </Link>
         ))}
+        <EnglishAdminCard />
       </div>
     </div>
   );

@@ -1,0 +1,37 @@
+import { createClient } from "@/lib/supabase/client";
+
+/** s: trạng thái từng từ ("k" = đã thuộc, "h" = chưa thuộc); n: nghĩa admin tự điền; t: thời điểm sửa gần nhất (ms). */
+export type EnglishData = { s: Record<string, "k" | "h">; n: Record<string, string>; t: number };
+
+export const EMPTY_ENGLISH_DATA: EnglishData = { s: {}, n: {}, t: 0 };
+
+export function normalizeEnglishData(raw: unknown): EnglishData {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const s: EnglishData["s"] = {};
+  const n: EnglishData["n"] = {};
+  if (o.s && typeof o.s === "object") {
+    for (const [k, v] of Object.entries(o.s as Record<string, unknown>)) if (v === "k" || v === "h") s[k] = v;
+  }
+  if (o.n && typeof o.n === "object") {
+    for (const [k, v] of Object.entries(o.n as Record<string, unknown>)) if (typeof v === "string" && v) n[k] = v.slice(0, 300);
+  }
+  return { s, n, t: typeof o.t === "number" && Number.isFinite(o.t) ? o.t : 0 };
+}
+
+/** Đọc tiến độ trên máy chủ. ok = false khi lỗi hoặc chưa chạy migration (khi đó app vẫn học bình thường, chỉ lưu trên máy). */
+export async function loadEnglishProgress(): Promise<{ ok: true; data: EnglishData | null } | { ok: false }> {
+  const { data, error } = await createClient().from("english_progress").select("data").maybeSingle();
+  if (error) return { ok: false };
+  return { ok: true, data: data ? normalizeEnglishData((data as { data: unknown }).data) : null };
+}
+
+export async function saveEnglishProgress(value: EnglishData): Promise<boolean> {
+  const supabase = createClient();
+  const { data: session } = await supabase.auth.getSession();
+  const userId = session.session?.user.id;
+  if (!userId) return false;
+  const { error } = await supabase
+    .from("english_progress")
+    .upsert({ user_id: userId, data: value, updated_at: new Date(value.t || Date.now()).toISOString() }, { onConflict: "user_id" });
+  return !error;
+}

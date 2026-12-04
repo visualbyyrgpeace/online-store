@@ -3,9 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useAuth } from "@/hooks/use-auth";
+import { useQuery } from "@/hooks/use-query";
+import { isCalendarAdmin } from "@/services/calendar-service";
 import { Byline } from "@/components/byline";
 import { ChatIcon } from "@/components/forum/forum-icons";
-import { CalendarDaysIcon, ClipboardIcon, CubeIcon, FilmIcon, FolderIcon, FontIcon, FrameIcon, PromptIcon, QrIcon } from "@/components/utilities/tool-icons";
+import { BookIcon, CalendarDaysIcon, ClipboardIcon, CubeIcon, FilmIcon, FolderIcon, FontIcon, FrameIcon, PromptIcon, QrIcon } from "@/components/utilities/tool-icons";
 import { SITE_NAME } from "@/lib/site-config";
 
 const UTILITY_LINKS = [
@@ -20,6 +22,9 @@ const UTILITY_LINKS = [
   { href: "/utilities/3d-studio/", label: "3D Studio", Icon: CubeIcon },
 ];
 
+// Chỉ hiện cho admin (user thường không thấy trong menu).
+const ADMIN_UTILITY_LINKS = [{ href: "/utilities/english/", label: "Học tiếng Anh", Icon: BookIcon }];
+
 export function LogoMark() {
   return (
     <Image src="/logo.svg" alt="" width={32} height={32} priority className="h-8 w-8 rounded-lg" />
@@ -28,6 +33,8 @@ export function LogoMark() {
 
 export function Header() {
   const { user, loading } = useAuth();
+  const admin = useQuery<boolean>(`english-admin:${user?.id ?? "anon"}`, () => (user ? isCalendarAdmin() : Promise.resolve(false)));
+  const utilityLinks = admin.status === "success" && admin.data ? [...UTILITY_LINKS, ...ADMIN_UTILITY_LINKS] : UTILITY_LINKS;
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
@@ -53,7 +60,7 @@ export function Header() {
               <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4 transition-transform group-open:rotate-180"><path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </summary>
             <div className="absolute right-0 top-full z-30 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg">
-              {UTILITY_LINKS.map(({ href, label, Icon }) => (
+              {utilityLinks.map(({ href, label, Icon }) => (
                 <Link
                   key={href}
                   href={href}
