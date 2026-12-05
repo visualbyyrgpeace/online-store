@@ -78,7 +78,9 @@ const NO_EMBED_HOSTS = [
   "netflix.com",
   "web.telegram.org",
 ];
-const blocksEmbed = (host: string) => NO_EMBED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+// Mọi tên miền Google (google.com, google.com.vn, google.co.jp…) đều chặn nhúng.
+const GOOGLE_HOST = /(^|\.)google\.[a-z]{2,3}(\.[a-z]{2})?$/;
+const blocksEmbed = (host: string) => GOOGLE_HOST.test(host) || NO_EMBED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 
 type PipApi = { requestWindow(o?: { width?: number; height?: number }): Promise<Window> };
 type Floating = { url: string; title: string };
