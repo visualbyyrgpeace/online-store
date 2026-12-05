@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EnglishAdminCard } from "@/components/english-admin-card";
-import { ArrowRightIcon, CalendarDaysIcon, ClipboardIcon, CubeIcon, FilmIcon, FolderIcon, FontIcon, FrameIcon, PromptIcon, QrIcon } from "@/components/utilities/tool-icons";
+import { ArrowRightIcon, CalendarDaysIcon, ClipboardIcon, CubeIcon, FilmIcon, FolderIcon, FontIcon, FrameIcon, PromptIcon, PushPinIcon, QrIcon } from "@/components/utilities/tool-icons";
 
 export const metadata: Metadata = { title: "Tiện ích" };
 
@@ -68,6 +68,13 @@ const tools = [
     description: "Chọn mẫu chai 3D, xoay xem, đổi màu nước và nắp, thay ảnh nhãn rồi tải ảnh PNG.",
     tags: ["Chọn loại chai", "Đổi màu · thay nhãn", "Tải PNG"],
     Icon: CubeIcon,
+  },
+  {
+    href: "/utilities/pins/",
+    name: "Ghim trang web",
+    description: "Dán link là ghim ngay trang web yêu thích, mở lại bằng một cú bấm; dùng được trên mọi thiết bị khi đăng nhập.",
+    tags: ["Dán là ghim", "Mọi người dùng được", "Đồng bộ tài khoản"],
+    Icon: PushPinIcon,
   },
 ];
 

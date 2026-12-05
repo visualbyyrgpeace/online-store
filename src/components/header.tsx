@@ -7,7 +7,7 @@ import { useQuery } from "@/hooks/use-query";
 import { isCalendarAdmin } from "@/services/calendar-service";
 import { Byline } from "@/components/byline";
 import { ChatIcon } from "@/components/forum/forum-icons";
-import { BookIcon, CalendarDaysIcon, ClipboardIcon, CubeIcon, FilmIcon, FolderIcon, FontIcon, FrameIcon, PromptIcon, QrIcon } from "@/components/utilities/tool-icons";
+import { BookIcon, CalendarDaysIcon, ClipboardIcon, CubeIcon, FilmIcon, FolderIcon, FontIcon, FrameIcon, PromptIcon, PushPinIcon, QrIcon } from "@/components/utilities/tool-icons";
 import { SITE_NAME } from "@/lib/site-config";
 
 const UTILITY_LINKS = [
@@ -20,6 +20,7 @@ const UTILITY_LINKS = [
   { href: "/utilities/viet-font/", label: "Việt hóa font", Icon: FontIcon },
   { href: "/utilities/calendar/", label: "Lịch", Icon: CalendarDaysIcon },
   { href: "/utilities/3d-studio/", label: "3D Studio", Icon: CubeIcon },
+  { href: "/utilities/pins/", label: "Ghim trang web", Icon: PushPinIcon },
 ];
 
 // Chỉ hiện cho admin (user thường không thấy trong menu).

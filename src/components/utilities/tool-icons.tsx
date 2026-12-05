@@ -319,3 +319,10 @@ export const ScaleIcon = (p: IconProps) => (
     <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />
   </Svg>
 );
+
+export const PushPinIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9 4h6l-1 5 3 3v1.5H7V12l3-3z" />
+    <path d="M12 13.5V21" />
+  </Svg>
+);
