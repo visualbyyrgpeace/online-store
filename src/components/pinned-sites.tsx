@@ -59,6 +59,27 @@ const CloseIcon = () => (
   </Ico>
 );
 
+// Các web chặn không cho nhúng vào khung của trang khác: mở bằng cửa sổ nhỏ riêng thay vì cửa sổ nổi.
+const NO_EMBED_HOSTS = [
+  "chatgpt.com",
+  "openai.com",
+  "claude.ai",
+  "gemini.google.com",
+  "google.com",
+  "youtube.com",
+  "facebook.com",
+  "instagram.com",
+  "x.com",
+  "twitter.com",
+  "linkedin.com",
+  "github.com",
+  "zalo.me",
+  "tiktok.com",
+  "netflix.com",
+  "web.telegram.org",
+];
+const blocksEmbed = (host: string) => NO_EMBED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+
 type PipApi = { requestWindow(o?: { width?: number; height?: number }): Promise<Window> };
 type Floating = { url: string; title: string };
 
@@ -134,6 +155,7 @@ export function PinnedSites() {
   const [draft, setDraft] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const copyTimer = useRef<number | undefined>(undefined);
+  const [note, setNote] = useState("");
   const [pipWin, setPipWin] = useState<Window | null>(null);
   const [floating, setFloating] = useState<Floating | null>(null);
   const pipRef = useRef<Window | null>(null);
@@ -165,6 +187,14 @@ export function PinnedSites() {
   // Ghim trang web thành cửa sổ nổi luôn nằm trên cùng (Chrome/Edge 116+ trên máy tính).
   const openFloat = useCallback(async (url: string, title: string) => {
     const item = { url, title };
+    if (blocksEmbed(hostOf(url))) {
+      const w = window.open(url, "pinned-site-popup", "popup,width=420,height=640");
+      if (w) w.opener = null;
+      setMsg("");
+      setNote(w ? `${hostOf(url)} không cho nhúng vào cửa sổ nổi nên được mở bằng cửa sổ nhỏ riêng.` : "Trình duyệt đã chặn cửa sổ bật lên. Hãy cho phép cửa sổ bật lên cho trang này.");
+      return;
+    }
+    setNote("");
     if (pipRef.current && !pipRef.current.closed) {
       setFloating(item);
       return;
@@ -354,6 +384,8 @@ export function PinnedSites() {
           </button>
         </div>
       )}
+
+      {note && <p className="rounded-2xl bg-slate-100 px-4 py-3 text-xs leading-5 text-slate-600">{note}</p>}
 
       {msg && (
         <p role="alert" className="text-sm text-red-600">
