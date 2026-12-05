@@ -248,7 +248,7 @@ function Deck({ userId }: { userId: string }) {
       return;
     }
     try {
-      const w = await api.requestWindow({ width: 400, height: 580 });
+      const w = await api.requestWindow({ width: 400, height: 620 });
       for (const el of Array.from(document.querySelectorAll<HTMLElement>('link[rel="stylesheet"], style'))) {
         if (el instanceof HTMLLinkElement) {
           const l = w.document.createElement("link");
@@ -257,6 +257,9 @@ function Deck({ userId }: { userId: string }) {
           w.document.head.appendChild(l);
         } else w.document.head.appendChild(el.cloneNode(true));
       }
+      const hide = w.document.createElement("style");
+      hide.textContent = "html,body{overflow-x:hidden;overflow-y:auto;scrollbar-width:none;-ms-overflow-style:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}";
+      w.document.head.appendChild(hide);
       w.document.documentElement.className = document.documentElement.className;
       w.document.body.className = "bg-white p-3 font-sans antialiased";
       w.addEventListener("pagehide", () => setPipWin(null));
