@@ -381,6 +381,20 @@ function Deck({ userId }: { userId: string }) {
   const known = useMemo(() => base.reduce((n, x) => (data.s[x.w] === "k" ? n + 1 : n), 0), [base, data.s]);
   const pct = base.length ? Math.round((known / base.length) * 100) : 0;
 
+  // Thống kê toàn bộ từ vựng (không phụ thuộc bộ lọc đang chọn).
+  const stats = useMemo(() => {
+    const rows = LEVELS.map((l) => ({ l, total: 0, known: 0 }));
+    for (const x of WORDS) {
+      const r = rows[LEVELS.indexOf(x.l)];
+      if (!r) continue;
+      r.total += 1;
+      if (data.s[x.w] === "k") r.known += 1;
+    }
+    const total = WORDS.length;
+    const done = rows.reduce((n, r) => n + r.known, 0);
+    return { rows, total, done, left: total - done, pct: total ? Math.round((done / total) * 100) : 0 };
+  }, [data.s]);
+
   const go = useCallback(
     (delta: number) => {
       if (!deck.length || busy.current) return;
@@ -766,6 +780,42 @@ function Deck({ userId }: { userId: string }) {
           <ArrowRight />
         </button>
       </div>
+
+      <section className="rounded-3xl border border-slate-200 bg-white p-4" aria-label="Thống kê học từ">
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div>
+            <div className="text-2xl font-bold tabular-nums text-slate-950">{stats.done}</div>
+            <div className="text-[11px] font-medium text-slate-500">Đã thuộc</div>
+          </div>
+          <div>
+            <div className="text-2xl font-bold tabular-nums text-slate-950">{stats.left}</div>
+            <div className="text-[11px] font-medium text-slate-500">Còn lại</div>
+          </div>
+          <div>
+            <div className="text-2xl font-bold tabular-nums text-slate-950">{stats.pct}%</div>
+            <div className="text-[11px] font-medium text-slate-500">Hoàn thành</div>
+          </div>
+        </div>
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuemin={0} aria-valuemax={stats.total} aria-valuenow={stats.done}>
+          <i className="block h-full rounded-full bg-slate-950 transition-[width] duration-700" style={{ width: `${stats.pct}%` }} />
+        </div>
+        <p className="mt-2 text-center text-xs text-slate-500">
+          {stats.left === 0 ? "Bạn đã thuộc toàn bộ " + stats.total + " từ." : `Còn ${stats.left} / ${stats.total} từ nữa là hoàn thành mục tiêu.`}
+        </p>
+        <div className="mt-3 flex flex-col gap-1.5 border-t border-slate-100 pt-3">
+          {stats.rows.map((r) => (
+            <div key={r.l} className="flex items-center gap-2 text-[11px] font-semibold text-slate-500">
+              <span className="w-5 text-slate-950">{r.l}</span>
+              <div className="h-1 flex-1 overflow-hidden rounded-full bg-slate-200">
+                <i className="block h-full rounded-full bg-slate-950" style={{ width: `${r.total ? (r.known / r.total) * 100 : 0}%` }} />
+              </div>
+              <span className="w-[68px] text-right tabular-nums">
+                {r.known} / {r.total}
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 
