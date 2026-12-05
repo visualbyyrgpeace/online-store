@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/hooks/use-auth";
 import { PushPinIcon } from "@/components/utilities/tool-icons";
 import { MAX_PINS, addPin, listPins, normalizeUrl, readGuestPins, removePin, renamePin, writeGuestPins, type PinnedSite } from "@/services/pinned-site-service";
@@ -42,6 +43,58 @@ const SearchIcon = () => (
   </Ico>
 );
 
+const ExternalIcon = () => (
+  <Ico>
+    <path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
+  </Ico>
+);
+const RefreshIcon = () => (
+  <Ico>
+    <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+  </Ico>
+);
+const CloseIcon = () => (
+  <Ico>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </Ico>
+);
+
+type PipApi = { requestWindow(o?: { width?: number; height?: number }): Promise<Window> };
+type Floating = { url: string; title: string };
+
+/** Nội dung cửa sổ nổi: thanh nhỏ phía trên + trang web được ghim. */
+function FloatView({ item, onClose }: { item: Floating; onClose: () => void }) {
+  const [n, setN] = useState(0);
+  const host = hostOf(item.url);
+  return (
+    <div className="flex h-screen flex-col bg-white">
+      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-3">
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-950" title={item.url}>
+          {item.title}
+          <span className="ml-1.5 font-normal text-slate-400">{host}</span>
+        </span>
+        <button type="button" onClick={() => setN((v) => v + 1)} aria-label="Tải lại" title="Tải lại" className={iconBtn}>
+          <RefreshIcon />
+        </button>
+        <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label="Mở trong tab mới" title="Mở trong tab mới (nếu trang không hiện)" className={iconBtn}>
+          <ExternalIcon />
+        </a>
+        <button type="button" onClick={onClose} aria-label="Đóng" title="Đóng" className={iconBtn}>
+          <CloseIcon />
+        </button>
+      </div>
+      <iframe
+        key={`${item.url}|${n}`}
+        src={item.url}
+        title={item.title}
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-downloads"
+        allow="clipboard-write; fullscreen; picture-in-picture"
+        className="min-h-0 w-full flex-1 border-0 bg-white"
+      />
+    </div>
+  );
+}
+
 function hostOf(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -81,6 +134,72 @@ export function PinnedSites() {
   const [draft, setDraft] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const copyTimer = useRef<number | undefined>(undefined);
+  const [pipWin, setPipWin] = useState<Window | null>(null);
+  const [floating, setFloating] = useState<Floating | null>(null);
+  const pipRef = useRef<Window | null>(null);
+
+  useEffect(() => {
+    pipRef.current = pipWin;
+  }, [pipWin]);
+  useEffect(
+    () => () => {
+      try {
+        pipRef.current?.close();
+      } catch {
+        /* bỏ qua */
+      }
+    },
+    [],
+  );
+
+  const closeFloat = useCallback(() => {
+    try {
+      pipRef.current?.close();
+    } catch {
+      /* bỏ qua */
+    }
+    setPipWin(null);
+    setFloating(null);
+  }, []);
+
+  // Ghim trang web thành cửa sổ nổi luôn nằm trên cùng (Chrome/Edge 116+ trên máy tính).
+  const openFloat = useCallback(async (url: string, title: string) => {
+    const item = { url, title };
+    if (pipRef.current && !pipRef.current.closed) {
+      setFloating(item);
+      return;
+    }
+    const api = (window as unknown as { documentPictureInPicture?: PipApi }).documentPictureInPicture;
+    if (!api) {
+      // Trình duyệt chưa hỗ trợ: mở cửa sổ nhỏ riêng (không tự nằm trên cùng).
+      window.open(url, "_blank", "popup,width=420,height=640,noopener,noreferrer");
+      setMsg("Trình duyệt này chưa hỗ trợ cửa sổ nổi luôn nằm trên cùng, nên trang được mở trong cửa sổ nhỏ. Hãy dùng Chrome hoặc Edge bản mới trên máy tính.");
+      return;
+    }
+    try {
+      const w = await api.requestWindow({ width: 420, height: 640 });
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('link[rel="stylesheet"], style'))) {
+        if (el instanceof HTMLLinkElement) {
+          const l = w.document.createElement("link");
+          l.rel = "stylesheet";
+          l.href = el.href;
+          w.document.head.appendChild(l);
+        } else w.document.head.appendChild(el.cloneNode(true));
+      }
+      w.document.documentElement.className = document.documentElement.className;
+      w.document.body.className = "bg-white font-sans antialiased";
+      w.document.body.style.cssText = "margin:0;height:100vh;overflow:hidden";
+      w.addEventListener("pagehide", () => {
+        setPipWin(null);
+        setFloating(null);
+      });
+      setMsg("");
+      setPipWin(w);
+      setFloating(item);
+    } catch {
+      setMsg("Không mở được cửa sổ nổi. Hãy bấm lại vào trang cần ghim.");
+    }
+  }, []);
 
   // Nạp danh sách: tài khoản (Supabase) nếu đã đăng nhập, ngược lại lấy trong trình duyệt.
   useEffect(() => {
@@ -140,14 +259,18 @@ export function PinnedSites() {
 
   const submit = async () => {
     if (!input.trim()) return;
+    const n = normalizeUrl(input);
+    if (n) void openFloat(n.url, n.host); // mở trước khi chờ lưu để còn thao tác của người dùng
     if (await pinUrl(input)) setInput("");
   };
 
   // Dán link vào ô là ghim luôn, không cần bấm thêm nút.
   const onPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     const text = e.clipboardData.getData("text");
-    if (!normalizeUrl(text)) return;
+    const n = normalizeUrl(text);
+    if (!n) return;
     e.preventDefault();
+    void openFloat(n.url, n.host);
     void pinUrl(text).then((ok) => {
       if (!ok) setInput(text.trim());
     });
@@ -208,7 +331,7 @@ export function PinnedSites() {
             onChange={(e) => setInput(e.target.value)}
             onPaste={onPaste}
             onKeyDown={(e) => e.key === "Enter" && void submit()}
-            placeholder="Dán link trang web để ghim"
+            placeholder="Dán link để ghim trang web thành cửa sổ nổi"
             aria-label="Link trang web"
             autoComplete="off"
             inputMode="url"
@@ -219,6 +342,18 @@ export function PinnedSites() {
           Ghim
         </button>
       </div>
+
+      {floating && (
+        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm">
+          <PushPinIcon className="h-[18px] w-[18px] shrink-0" />
+          <span className="min-w-0 flex-1 truncate text-slate-700">
+            Đang ghim: <b className="text-slate-950">{floating.title}</b>
+          </span>
+          <button type="button" onClick={closeFloat} className={`rounded-full px-3 py-1.5 text-[13px] font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 ${focusRing}`}>
+            Bỏ ghim
+          </button>
+        </div>
+      )}
 
       {msg && (
         <p role="alert" className="text-sm text-red-600">
@@ -275,13 +410,16 @@ export function PinnedSites() {
                       className="h-8 w-full rounded-lg border border-slate-300 px-2 text-sm outline-none focus:border-slate-950"
                     />
                   ) : (
-                    <a href={p.url} target="_blank" rel="noopener noreferrer" className={`block rounded ${focusRing}`}>
+                    <button type="button" onClick={() => void openFloat(p.url, p.title)} title="Ghim thành cửa sổ nổi" className={`block w-full rounded text-left ${focusRing}`}>
                       <span className="block truncate text-sm font-semibold text-slate-950">{p.title}</span>
                       <span className="block truncate text-xs text-slate-500">{host}</span>
-                    </a>
+                    </button>
                   )}
                 </div>
                 <div className="flex shrink-0 items-center">
+                  <a href={p.url} target="_blank" rel="noopener noreferrer" aria-label="Mở trong tab mới" title="Mở trong tab mới" className={iconBtn}>
+                    <ExternalIcon />
+                  </a>
                   <button type="button" onClick={() => void copy(p)} aria-label="Sao chép link" title={copied === p.id ? "Đã sao chép" : "Sao chép link"} className={`${iconBtn} ${copied === p.id ? "!text-emerald-600" : ""}`}>
                     {copied === p.id ? <CheckIcon /> : <CopyIcon />}
                   </button>
@@ -306,6 +444,7 @@ export function PinnedSites() {
           })}
         </ul>
       )}
+      {pipWin && floating && createPortal(<FloatView item={floating} onClose={closeFloat} />, pipWin.document.body)}
     </div>
   );
 }
