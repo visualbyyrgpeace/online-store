@@ -564,9 +564,8 @@ function Deck({ userId }: { userId: string }) {
             <ShuffleIcon />
           </span>
         </button>
-        <button type="button" onClick={() => (pipWin ? closePip() : void openPip())} aria-pressed={!!pipWin} title={pipWin ? "Đưa thẻ về trang" : "Thu nhỏ thành cửa sổ nổi"} className={chip(!!pipWin)}>
+        <button type="button" onClick={() => (pipWin ? closePip() : void openPip())} aria-pressed={!!pipWin} aria-label={pipWin ? "Phóng to" : "Thu nhỏ"} title={pipWin ? "Đưa thẻ về trang" : "Thu nhỏ thành cửa sổ nổi"} className={chip(!!pipWin)}>
           <PipIcon />
-          {pipWin ? "Phóng to" : "Thu nhỏ"}
         </button>
       </div>
 
