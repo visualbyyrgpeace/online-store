@@ -82,6 +82,22 @@ const NO_EMBED_HOSTS = [
 const GOOGLE_HOST = /(^|\.)google\.[a-z]{2,3}(\.[a-z]{2})?$/;
 const blocksEmbed = (host: string) => GOOGLE_HOST.test(host) || NO_EMBED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 
+/** Google Dịch có bản web dành cho điện thoại ở /m (gọn hơn, ít thanh trượt); các trang khác giữ nguyên. */
+function mobileUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    if (!/^translate\.google\./.test(u.hostname) || u.pathname.startsWith("/m")) return url;
+    const m = new URL(`${u.origin}/m`);
+    for (const k of ["sl", "tl", "hl", "q"]) {
+      const v = u.searchParams.get(k);
+      if (v) m.searchParams.set(k, v);
+    }
+    return m.href;
+  } catch {
+    return url;
+  }
+}
+
 type PipApi = { requestWindow(o?: { width?: number; height?: number }): Promise<Window> };
 type Floating = { url: string; title: string };
 
@@ -190,10 +206,11 @@ export function PinnedSites() {
   const openFloat = useCallback(async (url: string, title: string) => {
     const item = { url, title };
     if (blocksEmbed(hostOf(url))) {
-      const w = window.open(url, "pinned-site-popup", "popup,width=420,height=640");
+      const target = mobileUrl(url);
+      const w = window.open(target, "pinned-site-popup", "popup,width=420,height=640");
       if (w) w.opener = null;
       setMsg("");
-      setNote(w ? `${hostOf(url)} không cho nhúng vào cửa sổ nổi nên được mở bằng cửa sổ nhỏ riêng.` : "Trình duyệt đã chặn cửa sổ bật lên. Hãy cho phép cửa sổ bật lên cho trang này.");
+      setNote(w ? `${hostOf(url)} không cho nhúng vào cửa sổ nổi nên được mở bằng cửa sổ nhỏ riêng${target !== url ? " (bản web điện thoại)" : ""}.` : "Trình duyệt đã chặn cửa sổ bật lên. Hãy cho phép cửa sổ bật lên cho trang này.");
       return;
     }
     setNote("");
