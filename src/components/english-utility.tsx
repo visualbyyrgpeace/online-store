@@ -76,6 +76,24 @@ const TapIcon = () => (
     <path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L4 14.5a1.5 1.5 0 0 1 2.4-1.7L9 15" />
   </Ico>
 );
+const CopyIcon = () => (
+  <Ico>
+    <rect x="9" y="9" width="11" height="11" rx="2.5" />
+    <path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" />
+  </Ico>
+);
+const PipIcon = () => (
+  <Ico>
+    <rect x="3" y="5" width="18" height="14" rx="2.5" />
+    <rect x="12" y="11.5" width="6.5" height="4.5" rx="1" />
+  </Ico>
+);
+const VideoIcon = () => (
+  <Ico>
+    <rect x="3" y="6" width="13" height="12" rx="2.5" />
+    <path d="m16 10.5 5-3v9l-5-3z" />
+  </Ico>
+);
 const BookIcon = () => (
   <Ico className="h-[34px] w-[34px]">
     <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" />
@@ -115,6 +133,26 @@ function speak(text: string) {
   if (voice) u.voice = voice;
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(u);
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.cssText = "position:fixed;opacity:0;top:0;left:0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
 }
 
 function readLocal(key: string): EnglishData {
@@ -164,6 +202,8 @@ function Deck({ userId }: { userId: string }) {
   const [data, setData] = useState<EnglishData>(() => readLocal(storeKey));
   const dataRef = useRef(data);
   const dirty = useRef(false);
+  const synced = useRef(false); // chỉ ghi vị trí sau khi đã đọc xong bản trên máy chủ, tránh đè mất vị trí từ thiết bị khác
+  const [ready, setReady] = useState(false);
   const timer = useRef<number | undefined>(undefined);
 
   const initial = useMemo(() => readLast(lastKey), [lastKey]);
@@ -178,6 +218,8 @@ function Deck({ userId }: { userId: string }) {
   const [fx, setFx] = useState<{ k: "ok" | "no"; n: number } | null>(null);
   const [spin, setSpin] = useState(0);
   const [talk, setTalk] = useState(0);
+  const [copied, setCopied] = useState<"ok" | "err" | null>(null);
+  const copyTimer = useRef<number | undefined>(undefined);
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
@@ -213,7 +255,10 @@ function Deck({ userId }: { userId: string }) {
     let cancelled = false;
     loadEnglishProgress()
       .then((res) => {
-        if (cancelled || !res.ok) return;
+        if (cancelled) return;
+        synced.current = true;
+        setReady(true);
+        if (!res.ok) return;
         const local = dataRef.current;
         if (res.data && res.data.t > local.t) {
           dataRef.current = res.data;
@@ -223,12 +268,23 @@ function Deck({ userId }: { userId: string }) {
           } catch {
             /* bỏ qua */
           }
+          // Mở lại đúng chỗ đã học trên thiết bị khác.
+          const pos = res.data.pos;
+          if (pos && (pos.l === "all" || (LEVELS as readonly string[]).includes(pos.l))) {
+            setLevel(pos.l as LevelFilter);
+            setWord(pos.w);
+            setDir(0);
+          }
         } else if (local.t > 0 && (!res.data || local.t > res.data.t)) {
           dirty.current = true;
           flush();
         }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (cancelled) return;
+        synced.current = true;
+        setReady(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -261,7 +317,10 @@ function Deck({ userId }: { userId: string }) {
     } catch {
       /* bỏ qua */
     }
-  }, [cur, level, lastKey]);
+    // Ghi vị trí lên tài khoản (chỉ khi đổi thật sự) để thiết bị khác học tiếp đúng chỗ này.
+    const p = dataRef.current.pos;
+    if (ready && synced.current && !q && (!p || p.l !== level || p.w !== cur.w)) update((d) => ({ ...d, pos: { l: level, w: cur.w } }));
+  }, [cur, level, lastKey, q, update, ready]);
 
   const known = useMemo(() => base.reduce((n, x) => (data.s[x.w] === "k" ? n + 1 : n), 0), [base, data.s]);
   const pct = base.length ? Math.round((known / base.length) * 100) : 0;
@@ -276,7 +335,13 @@ function Deck({ userId }: { userId: string }) {
     [deck, idx],
   );
 
-  useEffect(() => () => window.clearTimeout(advance.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(advance.current);
+      window.clearTimeout(copyTimer.current);
+    },
+    [],
+  );
 
   const mark = useCallback(
     (v: "k" | "h") => {
@@ -368,6 +433,13 @@ function Deck({ userId }: { userId: string }) {
       return { ...d, g };
     });
   };
+  const copyIt = async () => {
+    if (!cur) return;
+    const ok = await copyText(cur.w);
+    setCopied(ok ? "ok" : "err");
+    window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopied(null), 1500);
+  };
   const sayIt = () => {
     if (!cur) return;
     speak(cur.w);
@@ -453,6 +525,15 @@ function Deck({ userId }: { userId: string }) {
             <div key={cur.w} ref={cardRef} onClick={onCardClick} className={`fc-card select-none ${flipped ? "flip" : ""} ${dir > 0 ? "in-r" : dir < 0 ? "in-l" : ""}`}>
               <div className="fc-face">
                 <span className={tag}>{cur.l}</span>
+                <button
+                  type="button"
+                  onClick={copyIt}
+                  aria-label="Sao chép từ"
+                  title={copied === "ok" ? "Đã sao chép" : copied === "err" ? "Không sao chép được" : "Sao chép từ"}
+                  className={`absolute right-12 top-2.5 z-[2] grid h-9 w-9 place-items-center rounded-full transition hover:bg-slate-100 hover:text-slate-950 ${copied === "ok" ? "text-emerald-600" : "text-slate-500"} ${focusRing}`}
+                >
+                  {copied === "ok" ? <CheckIcon /> : <CopyIcon />}
+                </button>
                 <button
                   key={talk}
                   type="button"
@@ -622,7 +703,182 @@ function Deck({ userId }: { userId: string }) {
           <ArrowRight />
         </button>
       </div>
+      <VideoPlayer userId={userId} />
     </div>
+  );
+}
+
+/** Trình phát video học tiếng Anh: chọn file từ máy hoặc dán link mp4/webm; tự bật hình trong hình khi chuyển tab. */
+function VideoPlayer({ userId }: { userId: string }) {
+  const urlKey = `english-video-url:${userId}`;
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const fileUrl = useRef<string | null>(null);
+  const readSaved = () => {
+    try {
+      return window.localStorage.getItem(urlKey) ?? "";
+    } catch {
+      return "";
+    }
+  };
+  const [src, setSrc] = useState(readSaved);
+  const [link, setLink] = useState(readSaved);
+  const [name, setName] = useState(readSaved);
+  const [auto, setAuto] = useState(() => {
+    try {
+      return window.localStorage.getItem("english-video-auto-pip") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const [pip, setPip] = useState(false);
+  const [msg, setMsg] = useState("");
+  const supported = typeof document !== "undefined" && "pictureInPictureEnabled" in document && document.pictureInPictureEnabled;
+
+  useEffect(
+    () => () => {
+      if (fileUrl.current) URL.revokeObjectURL(fileUrl.current);
+    },
+    [],
+  );
+
+  const enter = useCallback(async () => {
+    const v = videoRef.current;
+    if (!v || !document.pictureInPictureEnabled || document.pictureInPictureElement === v || v.readyState < 1) return;
+    try {
+      await v.requestPictureInPicture();
+    } catch {
+      /* trình duyệt chặn khi không có thao tác người dùng */
+    }
+  }, []);
+
+  const leave = useCallback(async () => {
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+    } catch {
+      /* bỏ qua */
+    }
+  }, []);
+
+  // Tự động hình trong hình: Chrome/Edge mới dùng Media Session; các trình duyệt còn lại dùng chuyển tab + thu nhỏ cửa sổ.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !src || !supported) return;
+    const ms = typeof navigator !== "undefined" ? navigator.mediaSession : undefined;
+    if (ms && auto) {
+      try {
+        ms.setActionHandler("enterpictureinpicture" as MediaSessionAction, () => void enter());
+      } catch {
+        /* trình duyệt chưa hỗ trợ */
+      }
+    }
+    const onVis = () => {
+      if (!auto || !videoRef.current) return;
+      if (document.visibilityState === "hidden" && !videoRef.current.paused && !videoRef.current.ended) void enter();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    const onEnter = () => setPip(true);
+    const onLeave = () => setPip(false);
+    v.addEventListener("enterpictureinpicture", onEnter);
+    v.addEventListener("leavepictureinpicture", onLeave);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      v.removeEventListener("enterpictureinpicture", onEnter);
+      v.removeEventListener("leavepictureinpicture", onLeave);
+      if (ms) {
+        try {
+          ms.setActionHandler("enterpictureinpicture" as MediaSessionAction, null);
+        } catch {
+          /* bỏ qua */
+        }
+      }
+      void leave();
+    };
+  }, [src, auto, supported, enter, leave]);
+
+  const pickFile = (f: File | undefined) => {
+    if (!f) return;
+    if (fileUrl.current) URL.revokeObjectURL(fileUrl.current);
+    const u = URL.createObjectURL(f);
+    fileUrl.current = u;
+    setMsg("");
+    setSrc(u);
+    setName(f.name);
+  };
+  const loadLink = () => {
+    const v = link.trim();
+    if (!/^https:\/\//i.test(v)) {
+      setMsg("Link phải bắt đầu bằng https:// và trỏ thẳng tới file video (mp4, webm).");
+      return;
+    }
+    setMsg("");
+    setSrc(v);
+    setName(v);
+    try {
+      window.localStorage.setItem(urlKey, v);
+    } catch {
+      /* bỏ qua */
+    }
+  };
+  const toggleAuto = () => {
+    const next = !auto;
+    setAuto(next);
+    try {
+      window.localStorage.setItem("english-video-auto-pip", next ? "1" : "0");
+    } catch {
+      /* bỏ qua */
+    }
+  };
+  const togglePip = () => (document.pictureInPictureElement ? void leave() : void enter());
+
+  return (
+    <section className="mt-2 flex flex-col gap-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm" aria-label="Video học tiếng Anh">
+      <div className="flex items-center gap-2 text-sm font-semibold text-slate-950">
+        <VideoIcon />
+        Video học
+      </div>
+      <div className="flex gap-2">
+        <input
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && loadLink()}
+          placeholder="Dán link video (https://…mp4)"
+          aria-label="Link video"
+          autoComplete="off"
+          className="h-10 min-w-0 flex-1 rounded-full border border-slate-200 px-4 text-sm outline-none focus:border-slate-950"
+        />
+        <button type="button" onClick={loadLink} className={`h-10 rounded-full bg-black px-4 text-sm font-medium text-white transition hover:bg-slate-700 ${focusRing}`}>
+          Mở
+        </button>
+      </div>
+      <label className={`flex h-10 cursor-pointer items-center justify-center rounded-full border border-dashed border-slate-300 text-sm font-medium text-slate-600 transition hover:border-slate-950 hover:text-slate-950 ${focusRing}`}>
+        Hoặc chọn video từ máy
+        <input type="file" accept="video/*" className="sr-only" onChange={(e) => pickFile(e.target.files?.[0])} />
+      </label>
+      {msg && <p className="text-xs text-red-600">{msg}</p>}
+      {src && (
+        <>
+          <video ref={videoRef} key={src} src={src} controls playsInline preload="metadata" onError={() => setMsg("Không phát được video này (link chặn hoặc sai định dạng).")} className="aspect-video w-full rounded-2xl bg-black" />
+          <p className="truncate text-xs text-slate-400">{name}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={togglePip}
+              disabled={!supported}
+              aria-pressed={pip}
+              className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition disabled:opacity-40 ${pip ? "border-slate-950 text-slate-950" : "border-slate-200 text-slate-500 hover:text-slate-950"} ${focusRing}`}
+            >
+              <PipIcon />
+              Hình trong hình
+            </button>
+            <label className="flex cursor-pointer items-center gap-2 text-[13px] font-medium text-slate-600">
+              <input type="checkbox" checked={auto} onChange={toggleAuto} disabled={!supported} className="h-4 w-4 accent-black" />
+              Tự động bật khi chuyển tab
+            </label>
+          </div>
+          {!supported && <p className="text-xs text-slate-400">Trình duyệt này không hỗ trợ hình trong hình.</p>}
+        </>
+      )}
+    </section>
   );
 }
 
