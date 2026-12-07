@@ -109,18 +109,10 @@ function FloatView({ item, onClose }: { item: Floating; onClose: () => void }) {
   const [n, setN] = useState(0);
   const host = hostOf(item.url);
   if (item.app === "translate") {
+    // Tối giản: không thanh tiêu đề riêng, đóng bằng nút X của cửa sổ trình duyệt.
     return (
-      <div className="flex h-screen flex-col bg-slate-50">
-        <div className="flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-3">
-          <TranslateIcon className="mr-1 h-4 w-4 shrink-0 text-slate-950" />
-          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-950">Dowdee Translate</span>
-          <button type="button" onClick={onClose} aria-label="Đóng" title="Đóng" className={iconBtn}>
-            <CloseIcon />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1">
-          <DowdeeTranslate compact />
-        </div>
+      <div className="h-screen bg-slate-50">
+        <DowdeeTranslate compact />
       </div>
     );
   }
