@@ -213,6 +213,16 @@ function readLast(key: string): { l: LevelFilter; w: string } {
   }
 }
 
+type DeckView = "learning" | "known";
+
+function readView(key: string): DeckView {
+  try {
+    return window.localStorage.getItem(key) === "known" ? "known" : "learning";
+  } catch {
+    return "learning";
+  }
+}
+
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950";
 const ctlBtn = `grid place-items-center rounded-full text-slate-500 transition-all duration-200 ease-[cubic-bezier(.3,1.5,.5,1)] hover:scale-110 hover:text-slate-950 active:scale-90 disabled:pointer-events-none disabled:opacity-40 ${focusRing}`;
@@ -249,7 +259,20 @@ function Deck({ userId }: { userId: string }) {
   const initial = useMemo(() => readLast(lastKey), [lastKey]);
   const [level, setLevel] = useState<LevelFilter>(initial.l);
   const [word, setWord] = useState(initial.w);
-  const [onlyHard, setOnlyHard] = useState(false);
+  // Mặc định chỉ hiện từ chưa thuộc; từ đã thuộc nằm riêng ở mục "Đã thuộc" và được nhớ lại cho lần sau.
+  const viewKey = `${storeKey}:view`;
+  const [view, setViewState] = useState<DeckView>(() => readView(viewKey));
+  const known_view = view === "known";
+  const setView = (v: DeckView) => {
+    setViewState(v);
+    try {
+      window.localStorage.setItem(viewKey, v);
+    } catch {
+      /* bỏ qua */
+    }
+    setWord("");
+    setDir(1);
+  };
   const [seed, setSeed] = useState<number | null>(null);
   const [flipFor, setFlipFor] = useState<string | null>(null);
   const [editFor, setEditFor] = useState<{
@@ -426,7 +449,10 @@ function Deck({ userId }: { userId: string }) {
   );
   const q = query.trim().toLowerCase();
   const deck = useMemo(() => {
-    let list = onlyHard ? base.filter((x) => data.s[x.w] !== "k") : base;
+    // Đang tìm từ thì tìm trong tất cả; không thì chỉ hiện đúng nhóm đang chọn.
+    let list = q
+      ? base
+      : base.filter((x) => (data.s[x.w] === "k") === known_view);
     if (q)
       list = list.filter(
         (x) =>
@@ -434,7 +460,7 @@ function Deck({ userId }: { userId: string }) {
           (data.n[x.w] ?? DETAILS[x.w]?.m ?? "").toLowerCase().includes(q),
       );
     return seed === null ? list : shuffled(list, seed);
-  }, [base, onlyHard, data.s, data.n, seed, q]);
+  }, [base, known_view, data.s, data.n, seed, q]);
 
   const found = deck.findIndex((x) => x.w === word);
   const idx = found >= 0 ? found : 0;
@@ -518,16 +544,15 @@ function Deck({ userId }: { userId: string }) {
           ],
           { duration: 350 },
         );
-      // Đang lọc "Chưa thuộc" thì từ vừa thuộc sẽ biến mất khỏi bộ, nên chờ hiệu ứng xong mới cập nhật.
-      if (!onlyHard) apply();
+      // Từ vừa đổi trạng thái sẽ chuyển sang nhóm còn lại, nên chờ hiệu ứng xong mới cập nhật.
       advance.current = window.setTimeout(() => {
-        if (onlyHard) apply();
+        apply();
         setDir(1);
         if (next) setWord(next.w);
         busy.current = false;
       }, 520);
     },
-    [cur, deck, idx, onlyHard, update],
+    [cur, deck, idx, update],
   );
 
   const flipped = !!cur && flipFor === cur.w;
@@ -664,15 +689,19 @@ function Deck({ userId }: { userId: string }) {
         <span className="mx-0.5 my-1 w-px flex-none bg-slate-200" />
         <button
           type="button"
-          onClick={() => {
-            setOnlyHard((v) => !v);
-            setWord("");
-            setDir(1);
-          }}
-          aria-pressed={onlyHard}
-          className={chip(onlyHard)}
+          onClick={() => setView("learning")}
+          aria-pressed={!known_view}
+          className={chip(!known_view)}
         >
           Chưa thuộc
+        </button>
+        <button
+          type="button"
+          onClick={() => setView("known")}
+          aria-pressed={known_view}
+          className={chip(known_view)}
+        >
+          Đã thuộc
         </button>
         <button
           type="button"
@@ -738,7 +767,12 @@ function Deck({ userId }: { userId: string }) {
               className={`fc-card select-none ${flipped ? "flip" : ""} ${dir > 0 ? "in-r" : dir < 0 ? "in-l" : ""}`}
             >
               <div className="fc-face">
-                <span className={tag}>{cur.l}</span>
+                <span className={`${tag} flex items-center gap-1`}>
+                  {cur.l}
+                  {q && data.s[cur.w] === "k" && (
+                    <CheckIcon className="h-3 w-3" />
+                  )}
+                </span>
                 <button
                   type="button"
                   onClick={copyIt}
@@ -925,17 +959,19 @@ function Deck({ userId }: { userId: string }) {
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-[26px] border-[1.5px] border-dashed border-slate-200 text-sm text-slate-500">
             <BookIcon />
-            {onlyHard && !q ? (
+            {!q && !known_view ? (
               <>
                 <span>Đã thuộc hết</span>
                 <button
                   type="button"
-                  onClick={() => setOnlyHard(false)}
+                  onClick={() => setView("known")}
                   className={`mt-1 rounded-full bg-black px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700 ${focusRing}`}
                 >
-                  Học lại tất cả
+                  Xem từ đã thuộc
                 </button>
               </>
+            ) : !q && known_view ? (
+              <span>Chưa có từ nào đã thuộc</span>
             ) : (
               <span>Không có từ nào ở đây</span>
             )}
