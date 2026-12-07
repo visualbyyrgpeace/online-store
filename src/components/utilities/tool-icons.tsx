@@ -326,3 +326,10 @@ export const PushPinIcon = (p: IconProps) => (
     <path d="M12 13.5V21" />
   </Svg>
 );
+
+export const TranslateIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 5h9M8.5 3v2M6 5c.5 3.5 3 6.5 6.5 8M12 5c-.5 3.5-3.5 6.5-8 8" />
+    <path d="m12.5 21 4-9 4 9M14 18h5" />
+  </Svg>
+);

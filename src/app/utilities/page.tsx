@@ -72,8 +72,8 @@ const tools = [
   {
     href: "/utilities/pins/",
     name: "Ghim trang web",
-    description: "Dán link là trang web hiện thành cửa sổ nhỏ luôn nằm trên cùng, để vừa làm việc vừa xem; link được lưu để mở lại.",
-    tags: ["Cửa sổ nổi", "Dán là ghim", "Ai cũng dùng được"],
+    description: "Dán link là trang web hiện thành cửa sổ nhỏ luôn nằm trên cùng, để vừa làm việc vừa xem; có sẵn Dowdee Translate để dịch nhanh.",
+    tags: ["Cửa sổ nổi", "Dowdee Translate", "Ai cũng dùng được"],
     Icon: PushPinIcon,
   },
 ];

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/hooks/use-auth";
-import { PushPinIcon } from "@/components/utilities/tool-icons";
+import { DowdeeTranslate } from "@/components/dowdee-translate";
+import { PushPinIcon, TranslateIcon } from "@/components/utilities/tool-icons";
 import { MAX_PINS, addPin, listPins, normalizeUrl, readGuestPins, removePin, renamePin, writeGuestPins, type PinnedSite } from "@/services/pinned-site-service";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950";
@@ -99,12 +100,30 @@ function mobileUrl(url: string): string {
 }
 
 type PipApi = { requestWindow(o?: { width?: number; height?: number }): Promise<Window> };
-type Floating = { url: string; title: string };
+type Floating = { url: string; title: string; app?: "translate" };
+
+const TRANSLATE_APP = { url: "dowdee://translate", title: "Dowdee Translate", app: "translate" } as const;
 
 /** Nội dung cửa sổ nổi: thanh nhỏ phía trên + trang web được ghim. */
 function FloatView({ item, onClose }: { item: Floating; onClose: () => void }) {
   const [n, setN] = useState(0);
   const host = hostOf(item.url);
+  if (item.app === "translate") {
+    return (
+      <div className="flex h-screen flex-col bg-slate-50">
+        <div className="flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-3">
+          <TranslateIcon className="mr-1 h-4 w-4 shrink-0 text-slate-950" />
+          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-950">Dowdee Translate</span>
+          <button type="button" onClick={onClose} aria-label="Đóng" title="Đóng" className={iconBtn}>
+            <CloseIcon />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1">
+          <DowdeeTranslate compact />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex h-screen flex-col bg-white">
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-3">
@@ -176,6 +195,7 @@ export function PinnedSites() {
   const [note, setNote] = useState("");
   const [pipWin, setPipWin] = useState<Window | null>(null);
   const [floating, setFloating] = useState<Floating | null>(null);
+  const [showInline, setShowInline] = useState(false);
   const pipRef = useRef<Window | null>(null);
 
   useEffect(() => {
@@ -203,9 +223,9 @@ export function PinnedSites() {
   }, []);
 
   // Ghim trang web thành cửa sổ nổi luôn nằm trên cùng (Chrome/Edge 116+ trên máy tính).
-  const openFloat = useCallback(async (url: string, title: string) => {
-    const item = { url, title };
-    if (blocksEmbed(hostOf(url))) {
+  const openFloat = useCallback(async (url: string, title: string, app?: "translate") => {
+    const item: Floating = { url, title, app };
+    if (!app && blocksEmbed(hostOf(url))) {
       const target = mobileUrl(url);
       const w = window.open(target, "pinned-site-popup", "popup,width=420,height=640");
       if (w) w.opener = null;
@@ -220,6 +240,12 @@ export function PinnedSites() {
     }
     const api = (window as unknown as { documentPictureInPicture?: PipApi }).documentPictureInPicture;
     if (!api) {
+      if (app) {
+        // App của mình nằm ngay trong trang: không cần cửa sổ nổi thì vẫn dùng được.
+        setShowInline(true);
+        setMsg("Trình duyệt này chưa hỗ trợ cửa sổ nổi luôn nằm trên cùng, nên Dowdee Translate được mở ngay trong trang. Hãy dùng Chrome hoặc Edge bản mới trên máy tính để ghim nổi.");
+        return;
+      }
       // Trình duyệt chưa hỗ trợ: mở cửa sổ nhỏ riêng (không tự nằm trên cùng).
       window.open(url, "_blank", "popup,width=420,height=640,noopener,noreferrer");
       setMsg("Trình duyệt này chưa hỗ trợ cửa sổ nổi luôn nằm trên cùng, nên trang được mở trong cửa sổ nhỏ. Hãy dùng Chrome hoặc Edge bản mới trên máy tính.");
@@ -390,6 +416,44 @@ export function PinnedSites() {
         <button type="button" onClick={() => void submit()} className={`h-11 rounded-full bg-black px-5 text-sm font-medium text-white transition hover:bg-slate-700 ${focusRing}`}>
           Ghim
         </button>
+      </div>
+
+      <div className="rounded-3xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-slate-950 text-white">
+            <TranslateIcon className="h-6 w-6" />
+          </span>
+          <div className="min-w-0 flex-1 basis-48">
+            <h2 className="text-base font-semibold text-slate-950">Dowdee Translate</h2>
+            <p className="text-xs leading-5 text-slate-500">Dịch nhanh như Google Dịch, ghim thành cửa sổ nổi để vừa làm việc vừa dịch.</p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowInline(false);
+                void openFloat(TRANSLATE_APP.url, TRANSLATE_APP.title, TRANSLATE_APP.app);
+              }}
+              className={`inline-flex h-10 items-center gap-2 rounded-full bg-black px-4 text-sm font-medium text-white transition hover:bg-slate-700 ${focusRing}`}
+            >
+              <PushPinIcon className="h-4 w-4" />
+              Ghim nổi
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowInline((v) => !v)}
+              aria-expanded={showInline}
+              className={`h-10 rounded-full border border-slate-200 px-4 text-sm font-medium text-slate-700 transition hover:border-slate-950 hover:text-slate-950 ${focusRing}`}
+            >
+              {showInline ? "Thu gọn" : "Dùng tại đây"}
+            </button>
+          </div>
+        </div>
+        {showInline && (
+          <div className="mt-4">
+            <DowdeeTranslate />
+          </div>
+        )}
       </div>
 
       {floating && (
