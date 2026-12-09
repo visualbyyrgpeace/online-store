@@ -124,6 +124,16 @@ const PipIcon = () => (
     <rect x="12" y="11.5" width="6.5" height="4.5" rx="1" />
   </Ico>
 );
+const PlusIcon = () => (
+  <Ico>
+    <path d="M12 5v14M5 12h14" />
+  </Ico>
+);
+const TrashIcon = () => (
+  <Ico className="h-4 w-4">
+    <path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7" />
+  </Ico>
+);
 const BookIcon = () => (
   <Ico className="h-[34px] w-[34px]">
     <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" />
@@ -243,6 +253,182 @@ function burst(host: HTMLElement | null) {
     host.ownerDocument.body.appendChild(p);
     window.setTimeout(() => p.remove(), 950);
   }
+}
+
+const MAX_SENTENCES = 20;
+const MAX_SENTENCE_LEN = 300;
+
+/** Câu có chứa từ đang học không (chấp nhận đuôi -s/-ed/-ing...; từ rất ngắn thì phải khớp nguyên từ). */
+function hasWord(sentence: string, word: string): boolean {
+  const w = word.trim().toLowerCase();
+  if (!w) return true;
+  const esc = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tail = w.length <= 2 ? "([^a-z]|$)" : "";
+  return new RegExp(`(^|[^a-z])${esc}${tail}`, "i").test(sentence);
+}
+
+/** Viết câu với từ đang xem. Chỉ từ đã thuộc mới được viết; câu được lưu theo từng từ và đồng bộ lên tài khoản. */
+function SentencePanel({
+  word,
+  known,
+  sentences,
+  onChange,
+}: {
+  word: string;
+  known: boolean;
+  sentences: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const [editAt, setEditAt] = useState<number | null>(null);
+  const [editText, setEditText] = useState("");
+
+  if (!known) {
+    return (
+      <section
+        aria-label="Viết câu"
+        className="rounded-3xl border border-dashed border-slate-200 bg-white p-4 text-center text-xs text-slate-500"
+      >
+        Đánh dấu <b className="text-slate-950">Đã thuộc</b> để viết câu với từ
+        “{word}”.
+        {sentences.length > 0 && (
+          <span> Bạn đã có {sentences.length} câu cho từ này.</span>
+        )}
+      </section>
+    );
+  }
+
+  const full = sentences.length >= MAX_SENTENCES;
+  const text = draft.trim();
+  const missing = text !== "" && !hasWord(text, word);
+  const add = () => {
+    if (!text || full) return;
+    onChange([...sentences, text.slice(0, MAX_SENTENCE_LEN)]);
+    setDraft("");
+  };
+  const saveEdit = () => {
+    if (editAt === null) return;
+    const v = editText.trim().slice(0, MAX_SENTENCE_LEN);
+    const next = sentences.slice();
+    if (v) next[editAt] = v;
+    else next.splice(editAt, 1);
+    onChange(next);
+    setEditAt(null);
+  };
+
+  return (
+    <section
+      aria-label="Viết câu"
+      className="rounded-3xl border border-slate-200 bg-white p-4"
+    >
+      <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+        <span className="text-slate-950">Viết câu với “{word}”</span>
+        <span className="tabular-nums">
+          {sentences.length} / {MAX_SENTENCES} câu
+        </span>
+      </div>
+
+      {sentences.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-1.5">
+          {sentences.map((st, i) => (
+            <li
+              key={`${i}:${st}`}
+              className="group flex items-start gap-2 rounded-2xl bg-slate-50 px-3 py-2 text-sm text-slate-950"
+            >
+              {editAt === i ? (
+                <input
+                  autoFocus
+                  value={editText}
+                  maxLength={MAX_SENTENCE_LEN}
+                  aria-label="Sửa câu"
+                  onChange={(e) => setEditText(e.target.value)}
+                  onBlur={saveEdit}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                    else if (e.key === "Escape") {
+                      setEditText(st);
+                      setEditAt(null);
+                    }
+                  }}
+                  className="min-w-0 flex-1 border-0 border-b border-slate-950 bg-transparent py-0.5 text-sm outline-none"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditAt(i);
+                    setEditText(st);
+                  }}
+                  title="Bấm để sửa câu"
+                  className={`min-w-0 flex-1 break-words rounded text-left leading-[1.45] ${focusRing}`}
+                >
+                  {st}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => speak(st)}
+                aria-label="Đọc câu"
+                title="Đọc câu"
+                className={`grid h-6 w-6 flex-none place-items-center rounded-full text-slate-400 transition hover:bg-slate-200 hover:text-slate-950 ${focusRing}`}
+              >
+                <SpeakerIcon />
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setEditAt(null);
+                  onChange(sentences.filter((_, j) => j !== i));
+                }}
+                aria-label="Xóa câu"
+                title="Xóa câu"
+                className={`grid h-6 w-6 flex-none place-items-center rounded-full text-slate-400 transition hover:bg-slate-200 hover:text-red-600 ${focusRing}`}
+              >
+                <TrashIcon />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mt-3 flex items-center gap-2">
+        <input
+          value={draft}
+          maxLength={MAX_SENTENCE_LEN}
+          disabled={full}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add();
+            }
+          }}
+          placeholder={
+            full ? "Đã đủ số câu cho từ này" : `Viết một câu có từ “${word}”`
+          }
+          aria-label={`Viết câu với từ ${word}`}
+          autoComplete="off"
+          className="h-10 min-w-0 flex-1 rounded-full border border-slate-200 bg-white px-4 text-sm text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-4 focus:ring-black/10 disabled:opacity-50"
+        />
+        <button
+          type="button"
+          onClick={add}
+          disabled={!text || full}
+          aria-label="Thêm câu"
+          title="Thêm câu (Enter)"
+          className={`grid h-10 w-10 flex-none place-items-center rounded-full bg-black text-white transition hover:bg-slate-700 disabled:pointer-events-none disabled:opacity-40 ${focusRing}`}
+        >
+          <PlusIcon />
+        </button>
+      </div>
+      {missing && (
+        <p className="mt-1.5 px-2 text-[11px] text-amber-600">
+          Câu chưa có từ “{word}” (nếu là dạng chia khác thì vẫn lưu được).
+        </p>
+      )}
+    </section>
+  );
 }
 
 function Deck({ userId }: { userId: string }) {
@@ -485,6 +671,7 @@ function Deck({ userId }: { userId: string }) {
     () => base.reduce((n, x) => (data.s[x.w] === "k" ? n + 1 : n), 0),
     [base, data.s],
   );
+  const left = base.length - known;
   const pct = base.length ? Math.round((known / base.length) * 100) : 0;
 
   // Thống kê toàn bộ từ vựng (không phụ thuộc bộ lọc đang chọn).
@@ -506,6 +693,15 @@ function Deck({ userId }: { userId: string }) {
       pct: total ? Math.round((done / total) * 100) : 0,
     };
   }, [data.s]);
+
+  // Số từ đã viết câu và tổng số câu (chỉ tính từ có trong bộ từ).
+  const sentStats = useMemo(() => {
+    const lens = WORDS.map((x) => data.e[x.w]?.length ?? 0);
+    return {
+      words: lens.filter((n) => n > 0).length,
+      total: lens.reduce((a, n) => a + n, 0),
+    };
+  }, [data.e]);
 
   const go = useCallback(
     (delta: number) => {
@@ -633,6 +829,16 @@ function Deck({ userId }: { userId: string }) {
       return { ...d, g };
     });
   };
+  const setSentences = (list: string[]) => {
+    if (!cur) return;
+    const w = cur.w;
+    update((d) => {
+      const e = { ...d.e };
+      if (list.length) e[w] = list.slice(0, 20);
+      else delete e[w];
+      return { ...d, e };
+    });
+  };
   const copyIt = async () => {
     if (!cur) return;
     const ok = await copyText(cur.w, pipWin ?? window);
@@ -694,6 +900,7 @@ function Deck({ userId }: { userId: string }) {
           className={chip(!known_view)}
         >
           Chưa thuộc
+          <span className="tabular-nums opacity-60">{left}</span>
         </button>
         <button
           type="button"
@@ -702,6 +909,7 @@ function Deck({ userId }: { userId: string }) {
           className={chip(known_view)}
         >
           Đã thuộc
+          <span className="tabular-nums opacity-60">{known}</span>
         </button>
         <button
           type="button"
@@ -744,14 +952,25 @@ function Deck({ userId }: { userId: string }) {
         title={showStats ? "Ẩn thống kê" : "Xem thống kê"}
         className={`-my-2 flex w-full cursor-pointer items-center gap-2.5 rounded-full py-2 text-left text-xs font-semibold text-slate-500 ${focusRing}`}
       >
-        <b className="tabular-nums text-slate-950">{known}</b>
+        <span className="tabular-nums" title="Đã thuộc / tổng số từ đang chọn">
+          <b className="text-slate-950">{known}</b> / {base.length}
+        </span>
         <div className="fc-bar relative h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200">
           <i
             className="absolute inset-y-0 left-0 overflow-hidden rounded-full bg-slate-950 transition-[width] duration-700 ease-[cubic-bezier(.3,1.3,.4,1)]"
             style={{ width: `${pct}%` }}
           />
         </div>
-        <span className="tabular-nums">
+        <span
+          className="tabular-nums"
+          title={
+            q
+              ? "Vị trí trong kết quả tìm"
+              : known_view
+                ? "Vị trí trong nhóm Đã thuộc"
+                : "Vị trí trong nhóm Chưa thuộc"
+          }
+        >
           <b className="text-slate-950">{deck.length ? idx + 1 : 0}</b> /{" "}
           {deck.length}
         </span>
@@ -1022,6 +1241,16 @@ function Deck({ userId }: { userId: string }) {
         </button>
       </div>
 
+      {cur && !q && (
+        <SentencePanel
+          key={cur.w}
+          word={cur.w}
+          known={data.s[cur.w] === "k"}
+          sentences={data.e[cur.w] ?? []}
+          onChange={setSentences}
+        />
+      )}
+
       {showStats && (
         <section
           className="rounded-3xl border border-slate-200 bg-white p-4"
@@ -1041,7 +1270,7 @@ function Deck({ userId }: { userId: string }) {
                 {stats.left}
               </div>
               <div className="text-[11px] font-medium text-slate-500">
-                Còn lại
+                Chưa thuộc
               </div>
             </div>
             <div>
@@ -1068,7 +1297,12 @@ function Deck({ userId }: { userId: string }) {
           <p className="mt-2 text-center text-xs text-slate-500">
             {stats.left === 0
               ? "Bạn đã thuộc toàn bộ " + stats.total + " từ."
-              : `Còn ${stats.left} / ${stats.total} từ nữa là hoàn thành mục tiêu.`}
+              : `Còn ${stats.left} / ${stats.total} từ chưa thuộc.`}
+          </p>
+          <p className="mt-1 text-center text-xs text-slate-500">
+            Đã viết câu cho{" "}
+            <b className="tabular-nums text-slate-950">{sentStats.words}</b> từ (
+            <span className="tabular-nums">{sentStats.total}</span> câu)
           </p>
           <div className="mt-3 flex flex-col gap-1.5 border-t border-slate-100 pt-3">
             {stats.rows.map((r) => (
@@ -1085,8 +1319,11 @@ function Deck({ userId }: { userId: string }) {
                     }}
                   />
                 </div>
-                <span className="w-[68px] text-right tabular-nums">
+                <span className="w-[84px] text-right tabular-nums">
                   {r.known} / {r.total}
+                  <span className="ml-1 font-normal opacity-60">
+                    ({r.total ? Math.round((r.known / r.total) * 100) : 0}%)
+                  </span>
                 </span>
               </div>
             ))}
