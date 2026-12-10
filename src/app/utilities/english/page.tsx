@@ -10,13 +10,9 @@ export default function EnglishPage() {
     <ToolShell title="Học tiếng Anh" width="max-w-3xl">
       <Link
         href="/utilities/english/grammar/"
-        className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm transition hover:border-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:border-slate-900 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
       >
-        <span>
-          <span className="font-semibold text-slate-950">Công thức & ghi nhớ</span>
-          <span className="ml-2 text-slate-500">Ngữ pháp A1 → C2, bảng từ cần thuộc</span>
-        </span>
-        <span aria-hidden>→</span>
+        Công thức & ghi nhớ <span aria-hidden>→</span>
       </Link>
       <EnglishUtility />
     </ToolShell>
