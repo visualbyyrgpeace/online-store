@@ -172,14 +172,14 @@ export function LensRuler({ getViewer }: { getViewer: () => Viewer | null }) {
         onKeyDown={onKey}
         onWheel={(e) => apply(t + e.deltaY * 0.0006)}
         onDoubleClick={() => apply(home.current)}
-        className={`pointer-events-auto relative h-[34px] touch-none select-none overflow-hidden rounded-xl border border-slate-200/60 bg-white/70 shadow-sm outline-none backdrop-blur focus-visible:ring-2 focus-visible:ring-slate-900/50 ${
+        className={`pointer-events-auto relative h-[34px] touch-none select-none overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-slate-900/50 ${
           dragging ? "cursor-grabbing" : "cursor-grab"
         }`}
       >
         <canvas
           ref={canvasRef}
           className="absolute inset-0 h-full w-full"
-          style={{ maskImage: "linear-gradient(to right, transparent, #000 22%, #000 78%, transparent)", WebkitMaskImage: "linear-gradient(to right, transparent, #000 22%, #000 78%, transparent)" }}
+          style={{ maskImage: "linear-gradient(to right, transparent, #000 35%, #000 65%, transparent)", WebkitMaskImage: "linear-gradient(to right, transparent, #000 35%, #000 65%, transparent)" }}
         />
         <span className="pointer-events-none absolute bottom-1 left-1/2 h-[15px] w-[1.5px] -translate-x-1/2 rounded-full bg-red-500" aria-hidden="true" />
       </div>
