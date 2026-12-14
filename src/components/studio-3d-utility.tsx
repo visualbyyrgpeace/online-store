@@ -30,7 +30,6 @@ import {
   replaceImage,
   resetAllParts,
   restoreImage,
-  setLabelHighlight,
   setNodeVisible,
   setPartColor,
   viewPose,
@@ -91,6 +90,7 @@ import { GlbError, bakeMaterials, convertKinds, guessKinds, makeZip, packGlb, pa
 import { PresetLibrary } from "@/components/studio-3d-presets";
 import { AxisGizmo, type AxisDir } from "@/components/studio-3d-gizmo";
 import { NavTools } from "@/components/studio-3d-nav";
+import { LabelOutline } from "@/components/studio-3d-label-outline";
 import { LensRuler } from "@/components/studio-3d-lens-ruler";
 import { useAuth } from "@/hooks/use-auth";
 import { cleanUvSvg } from "@/lib/studio-uv-svg";
@@ -1945,7 +1945,6 @@ export function Studio3DUtility() {
       const store = storeRef.current;
       if (!store || hoverRef.current === on) return;
       hoverRef.current = on;
-      setLabelHighlight(store, labelIdsRef.current, on);
       const canvas = viewerRef.current?.renderer.domElement;
       if (canvas) canvas.style.cursor = on ? "pointer" : "";
       setHoverLabel(on);
@@ -2318,7 +2317,6 @@ export function Studio3DUtility() {
     const v = viewerRef.current;
     const store = storeRef.current;
     if (!v || !store || !labelIdsRef.current.length) return false;
-    setLabelHighlight(store, labelIdsRef.current, false);
     hoverRef.current = false;
     setHoverLabel(false);
     let ok = false;
@@ -2513,6 +2511,7 @@ export function Studio3DUtility() {
     stopFlyRef.current?.();
     stopFlyRef.current = flyTo(v, { pos: [t.x + (dir[0] / len) * d, t.y + (dir[1] / len) * d, t.z + ((dir[2] + dz) / len) * d], target: [t.x, t.y, t.z] });
   }, []);
+  const getLabelMeshes = useCallback(() => labelMeshesRef.current ?? [], []);
   const getViewer = useCallback(() => viewerRef.current, []);
 
   const changeShade = (patch: Partial<ShadeState>) => {
@@ -2632,7 +2631,6 @@ export function Studio3DUtility() {
     setExporting(mode);
     const gridWas = v.grid?.visible ?? false;
     if (v.grid) v.grid.visible = false;
-    if (storeRef.current) setLabelHighlight(storeRef.current, labelIdsRef.current, false);
     hoverRef.current = false;
     setHoverLabel(false);
     try {
@@ -2703,7 +2701,7 @@ export function Studio3DUtility() {
       const v = viewerRef.current;
       const host = hostRef.current;
       const col = bgColorRef.current;
-      if (previewBusy.current || !v || !host || !col || phase !== "ready" || exporting !== null || labelDialog || hoverRef.current || document.hidden) return;
+      if (previewBusy.current || !v || !host || !col || phase !== "ready" || exporting !== null || labelDialog || document.hidden) return;
       const imgs = [...document.querySelectorAll<HTMLImageElement>("img[data-export-preview]")].filter((c) => c.offsetParent !== null);
       if (!imgs.length) return;
       const pose = JSON.stringify([readPose(v), host.clientWidth, host.clientHeight]);
@@ -2960,7 +2958,6 @@ export function Studio3DUtility() {
     if (!v || !host || !col) return null;
     const gridWas = v.grid?.visible ?? false;
     if (v.grid) v.grid.visible = false;
-    if (storeRef.current) setLabelHighlight(storeRef.current, labelIdsRef.current, false);
     try {
       await new Promise((r) => requestAnimationFrame(() => r(null)));
       const side = Math.round(Math.min(host.clientWidth, host.clientHeight) * frameScale);
@@ -3279,6 +3276,7 @@ export function Studio3DUtility() {
 
         {/* canvas của viewer được gắn vào đây; React không đặt phần tử con vào div này */}
         <div ref={hostRef} className="absolute inset-0" />
+        {ready && hoverLabel && <LabelOutline getViewer={getViewer} getMeshes={getLabelMeshes} />}
 
         {ready && frameSide > 0 && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden="true">
