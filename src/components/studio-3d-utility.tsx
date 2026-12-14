@@ -90,6 +90,7 @@ import { STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
 import { GlbError, bakeMaterials, convertKinds, guessKinds, makeZip, packGlb, parseGlb, prepareImport, type GltfJson, type LiveMat, type MatKind, type ZipFile } from "@/lib/studio-3d-glb";
 import { PresetLibrary } from "@/components/studio-3d-presets";
 import { AxisGizmo, type AxisDir } from "@/components/studio-3d-gizmo";
+import { NavTools } from "@/components/studio-3d-nav";
 import { LensRuler } from "@/components/studio-3d-lens-ruler";
 import { useAuth } from "@/hooks/use-auth";
 import { cleanUvSvg } from "@/lib/studio-uv-svg";
@@ -3177,8 +3178,11 @@ export function Studio3DUtility() {
         </div>
 
         {ready && showAxes && (
-          <div className="absolute right-3 top-3 z-10">
+          <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">
             <AxisGizmo getViewer={getViewer} onPick={goAxis} />
+            <div className="flex w-24 justify-center">
+              <NavTools getViewer={getViewer} />
+            </div>
           </div>
         )}
 
