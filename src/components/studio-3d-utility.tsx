@@ -1588,7 +1588,7 @@ export function Studio3DUtility() {
   const [adminModel, setAdminModel] = useState<StudioModel | null>(null);
   const [adminInfo, setAdminInfo] = useState<AdminSession | null>(null);
   const [adminBusy, setAdminBusy] = useState(false);
-  const [frameScale, setFrameScale] = useState(0.8); // cạnh khung vuông / cạnh ngắn của khung nhìn
+  const frameScale = 0.8; // cạnh khung vuông / cạnh ngắn của khung nhìn
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
 
   const [exportSize, setExportSize] = useState<number>(2048);
@@ -3092,9 +3092,6 @@ export function Studio3DUtility() {
                   }))}
                   onChange={setExportSize}
                 />
-              </BPanel>
-              <BPanel title="Khung">
-                <BSlider label="Cỡ khung" value={frameScale} min={0.4} max={1} step={0.01} display={`${Math.round(frameScale * 100)}%`} onChange={setFrameScale} />
               </BPanel>
               <BPanel title="Chất lượng">
                 <BSeg label="Độ mịn" value={exportSamples} options={EXPORT_SAMPLES.map((q) => ({ value: q.n as number, label: q.label }))} onChange={setExportSamples} />
