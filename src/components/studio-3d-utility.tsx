@@ -1509,6 +1509,7 @@ export function Studio3DUtility() {
   const [imageDrag, setImageDrag] = useState(false);
   const [hoverLabel, setHoverLabel] = useState(false);
   const [labelDialog, setLabelDialog] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false); // hỏi xác nhận trước khi "Đặt lại tất cả"
   const [dialogAspect, setDialogAspect] = useState(1.5);
   const dialogAspectRef = useRef(1.5);
   useEffect(() => {
@@ -2558,7 +2559,17 @@ export function Studio3DUtility() {
 
   /* ----- đặt lại tất cả ----- */
 
+  useEffect(() => {
+    if (!confirmReset) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setConfirmReset(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirmReset]);
+
   const resetAll = () => {
+    setConfirmReset(false);
     const v = viewerRef.current;
     const store = storeRef.current;
     if (!v || !store) return;
@@ -3357,7 +3368,7 @@ export function Studio3DUtility() {
               <path d="M5 12h14M13 6l6 6-6 6" />
             </svg>
           </button>
-          <button type="button" disabled={!ready} onClick={resetAll} title="Đặt lại tất cả" aria-label="Đặt lại tất cả" className={iconBtn}>
+          <button type="button" disabled={!ready} onClick={() => setConfirmReset(true)} title="Đặt lại tất cả" aria-label="Đặt lại tất cả" className={iconBtn}>
             <RefreshIcon className="h-[18px] w-[18px]" />
           </button>
           <button
@@ -3893,6 +3904,32 @@ export function Studio3DUtility() {
                   Xác nhận
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmReset && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setConfirmReset(false);
+          }}
+        >
+          <div role="alertdialog" aria-modal="true" aria-labelledby="reset-all-title" aria-describedby="reset-all-desc" className="fade-up w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl">
+            <h2 id="reset-all-title" className="text-base font-semibold text-slate-950">
+              Đặt lại tất cả?
+            </h2>
+            <p id="reset-all-desc" className="mt-1.5 text-sm leading-5 text-slate-600">
+              Toàn bộ chỉnh sửa trên chai (màu, vật liệu, nhãn, nắp, các phần đã ẩn…) sẽ quay về mặc định. Bạn chắc chắn muốn tiếp tục?
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" autoFocus onClick={() => setConfirmReset(false)} className={btn}>
+                Hủy
+              </button>
+              <button type="button" onClick={resetAll} className={btnPrimary}>
+                Đặt lại
+              </button>
             </div>
           </div>
         </div>
