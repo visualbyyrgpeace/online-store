@@ -111,11 +111,9 @@ import {
   FocusIcon,
   ImageIcon,
   LayersIcon,
-  LibraryIcon,
   RefreshIcon,
   RotateIcon,
   SquareDashedIcon,
-  SunIcon,
 } from "@/components/utilities/tool-icons";
 
 /* ---------- giao diện nhỏ dùng lại ---------- */
@@ -140,6 +138,7 @@ type Handle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 const MIN = 1; // kích thước nhỏ nhất (% khung)
 const MAX = 1000;
 const SNAP_PX = 6;
+const PREVIEW_PX = 384; // ảnh xem trước ở cột trái
 const LABEL_OUT_PX = 3072; // cạnh dài của ảnh nhãn xuất ra làm texture
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -778,56 +777,9 @@ function BColorPick({ value, onChange, label, alpha, onAlpha }: { value: string;
   );
 }
 
-/** Ô màu duy nhất (bấm để mở bảng chọn màu), cùng kiểu với ô Base Color ở cột phải. */
-function BColorBox({ label, value, onChange, alpha, onAlpha }: { label: string; value: string; onChange: (hex: string) => void; alpha?: number; onAlpha?: (a: number) => void }) {
-  return (
-    <BRow label={label}>
-      <StudioColorSwatch value={value} onChange={onChange} label={label} alpha={alpha} onAlpha={onAlpha} className="block h-6 w-full min-w-0 overflow-hidden rounded-[5px] border border-slate-300" />
-    </BRow>
-  );
-}
-
-/** Danh sách vật thể của file đang mở (đúng như cây Layer): bao nhiêu vật thể thì bấy nhiêu nút, tự xuống dòng. */
-function BPartList({ label, value, items, onChange }: { label: string; value: string | null; items: { key: string; label: string }[]; onChange: (key: string) => void }) {
-  return (
-    <div role="tablist" aria-label={label} className="flex flex-wrap gap-1">
-      {items.map((o) => (
-        <button
-          key={o.key}
-          type="button"
-          role="tab"
-          aria-selected={value === o.key}
-          title={o.label}
-          onClick={() => onChange(o.key)}
-          className={`h-6 max-w-full truncate rounded-[5px] px-2 text-[11.5px] transition focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60 ${
-            value === o.key ? "bg-black text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /* ---------- bảng chỉnh sâu một vật liệu (nước / nhựa / thủy tinh) ---------- */
 
 const fmt = (v: number, step: number) => v.toFixed(step < 0.01 ? 3 : step < 0.1 ? 2 : 1);
-
-/** Vài thanh trượt cơ bản của một vật liệu (lấy khoảng giá trị từ bảng TUNE_FIELDS). */
-function TuneSliders({ info, keys, onParam }: { info: TuneInfo; keys: [string, string][]; onParam: (id: number, k: string, v: number | string | boolean) => void }) {
-  return (
-    <>
-      {keys.map(([k, label]) => {
-        const f = TUNE_FIELDS[info.kind].find((x) => x.k === k);
-        if (!f || f.type !== "range") return null;
-        const step = f.step ?? 0.01;
-        const val = typeof info.params[k] === "number" ? (info.params[k] as number) : (f.min ?? 0);
-        return <BSlider key={k} label={label} value={val} min={f.min ?? 0} max={f.max ?? 1} step={step} display={fmt(val, step)} onChange={(v) => onParam(info.id, k, v)} />;
-      })}
-    </>
-  );
-}
 
 /* ---------- bảng thuộc tính vật liệu: MỘT danh sách dài, chỉ gom các thuộc tính liên quan ---------- */
 
@@ -1530,7 +1482,6 @@ export function Studio3DUtility() {
   const waterParamsRef = useRef<WaterParams>(DEFAULT_WATER);
   const tunesRef = useRef<TuneEntry[]>([]);
   const customHdriRef = useRef<{ url: string; type: "exr" | "hdr"; name: string } | null>(null);
-  const hdriInput = useRef<HTMLInputElement>(null);
   const lastModelIdRef = useRef<string | null>(null);
   const capKeepRef = useRef<string | null>(null); // màu nắp người dùng đã chọn (giữ khi nạp lại)
   const waterKeepRef = useRef<{ touched: boolean; density: number }>({ touched: false, density: 0.5 });
@@ -2036,22 +1987,6 @@ export function Studio3DUtility() {
   }, [phase, hasLabel]);
 
   /* ----- màu nước ----- */
-
-  const changeWater = (hex: string, density: number) => {
-    clearActive("water");
-    setWaterHex(hex);
-    setWaterDensity(density);
-    setWaterTouched(true);
-    waterKeepRef.current = { touched: true, density };
-    const water = tunesRef.current.find((t) => t.kind === "water");
-    if (water) {
-      // đi qua bảng chỉnh sâu để màu nhanh và các thông số tinh chỉnh luôn khớp nhau
-      setWaterQuick(water, hex, densityFactor(density));
-      setTunes(tunesRef.current.map(tuneInfo));
-    } else if (storeRef.current) {
-      applyWater(storeRef.current, hex, density, waterParamsRef.current);
-    }
-  };
 
   /* ----- chỉnh sâu vật liệu ----- */
 
@@ -2734,6 +2669,58 @@ export function Studio3DUtility() {
     }
   };
 
+  /* ----- xem trước ảnh xuất ----- */
+
+  const previewDirty = useRef(true);
+  const previewRun = useRef<() => Promise<void>>(async () => {});
+  const previewPose = useRef("");
+  useEffect(() => {
+    previewDirty.current = true; // mọi thay đổi cài đặt đều render lại component
+    previewRun.current = async () => {
+      const v = viewerRef.current;
+      const host = hostRef.current;
+      const col = bgColorRef.current;
+      if (!v || !host || !col || phase !== "ready" || exporting !== null || labelDialog || hoverRef.current || document.hidden) return;
+      const targets = [...document.querySelectorAll<HTMLCanvasElement>("canvas[data-export-preview]")].filter((c) => c.offsetParent !== null);
+      if (!targets.length) return;
+      const pose = JSON.stringify([readPose(v), host.clientWidth, host.clientHeight]);
+      if (!previewDirty.current && pose === previewPose.current) return;
+      previewDirty.current = false;
+      previewPose.current = pose;
+      const side = Math.round(Math.min(host.clientWidth, host.clientHeight) * frameScale);
+      const gridWas = v.grid?.visible ?? false;
+      if (v.grid) v.grid.visible = false;
+      // Phần dựng ảnh chạy đồng bộ; vẽ lại khung 3D ngay trong cùng tác vụ để không bị nháy.
+      const job = renderToBlob(v, host, PREVIEW_PX, exportTransparent || bgTransparent, col, !bgTransparent, 1, side);
+      if (v.grid) v.grid.visible = gridWas;
+      v.renderer.render(v.scene, v.camera);
+      try {
+        const bmp = await createImageBitmap(await job);
+        for (const c of targets) {
+          const ctx = c.getContext("2d");
+          ctx?.clearRect(0, 0, c.width, c.height);
+          ctx?.drawImage(bmp, 0, 0, c.width, c.height);
+        }
+        bmp.close();
+      } catch (e) {
+        console.warn(e);
+      }
+    };
+  });
+  useEffect(() => {
+    let timer = 0;
+    let alive = true;
+    const loop = async () => {
+      await previewRun.current();
+      if (alive) timer = window.setTimeout(loop, 300);
+    };
+    void loop();
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
   /* ---------- nhập GLB mới và xuất gói chai (chỉ admin) ---------- */
 
   const syncAdminInfo = () => {
@@ -3021,11 +3008,9 @@ export function Studio3DUtility() {
 
   const allTabs: { id: TabId; label: string; icon: ReactNode }[] = [
     { id: "model", label: "Chai", icon: <CubeIcon className="h-[18px] w-[18px]" /> },
-    { id: "library", label: "Materials", icon: <LibraryIcon className="h-[18px] w-[18px]" /> },
     { id: "bg", label: "Nền", icon: <SquareDashedIcon className="h-[18px] w-[18px]" /> },
-    { id: "light", label: "Sáng", icon: <SunIcon className="h-[18px] w-[18px]" /> },
     { id: "material", label: "Vật liệu", icon: <LayersIcon className="h-[18px] w-[18px]" /> },
-    { id: "export", label: "Xuất", icon: <DownloadIcon className="h-[18px] w-[18px]" /> },
+    { id: "export", label: "Xem trước & xuất", icon: <DownloadIcon className="h-[18px] w-[18px]" /> },
   ];
   const tabs = ready ? allTabs : allTabs.slice(0, 1);
   const cur = tabs.find((t) => t.id === tab)?.id ?? "model";
@@ -3035,16 +3020,12 @@ export function Studio3DUtility() {
 
   const selNode = outline.find((n) => selKey !== null && (n.key === selKey || selKey.startsWith(`${n.key}/`))) ?? outline.find((n) => activeMat !== null && n.matIds.includes(activeMat)) ?? outline[0] ?? null;
   const selId = selNode ? (activeMat !== null && selNode.matIds.includes(activeMat) ? activeMat : (selNode.matIds[0] ?? null)) : null;
-  const sharedWith = selNode && selId !== null ? outline.filter((n) => n !== selNode && n.matIds.includes(selId)).map((n) => prettyName(n.name)) : [];
   const selTune = selId !== null ? (tunes.find((t) => t.id === selId) ?? null) : null;
-  const selPlain = selId !== null && plainInfo?.id === selId ? plainInfo : null;
   const selIsLabel = selId !== null && labelMatIds.includes(selId);
   const selIsCap = selId !== null && capMatIds.includes(selId);
   const selIsWater = selTune?.kind === "water";
   const libCat: PresetCategory = selIsWater ? "water" : selIsCap ? "cap" : presetCat === "glass" ? "glass" : "plastic";
   const libCats: PresetCategory[] = selIsWater ? ["water"] : selIsCap ? ["cap"] : ["plastic", "glass"];
-  const partItems = outline.map((n) => ({ key: n.key, label: prettyName(n.name) }));
-  const plainKeys = ["roughness", "metalness", "clearcoat", "opacity"];
 
   const presetsBlock = (
     <BPanel title="Presets" defaultOpen={false}>
@@ -3074,194 +3055,104 @@ export function Studio3DUtility() {
 
   const B_BTN_DARK = "bg-black text-white hover:bg-slate-700 disabled:bg-slate-300";
 
-  const materialsPanel = (
+  const previewPanel = (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <div className="shrink-0 px-2.5 pb-0 pt-2.5">
-        <div className="flex h-8 items-center gap-2 rounded-lg bg-slate-100 px-2.5 text-[12px] text-slate-900">
-          <LayersIcon className="h-4 w-4 shrink-0 text-slate-500" />
-          <h2 className="truncate font-medium">Material settings</h2>
+      <div className="shrink-0 space-y-2 border-b border-slate-200 p-2.5">
+        <div
+          className="relative aspect-square w-full overflow-hidden rounded-lg border border-slate-200"
+          style={{ background: "repeating-conic-gradient(#e5e7eb 0% 25%, #fff 0% 50%) 0 0 / 16px 16px" }}
+        >
+          <canvas data-export-preview width={PREVIEW_PX} height={PREVIEW_PX} role="img" aria-label="Xem trước ảnh xuất" className="h-full w-full" />
+          <span className="absolute bottom-1.5 right-1.5 rounded-md bg-white/80 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600">
+            {exportSize} × {exportSize}
+          </span>
+        </div>
+        <div className="flex gap-1.5">
+          <button type="button" disabled={!ready || exporting !== null} onClick={() => void doExport("save")} className={`${btnPrimary} flex-1`}>
+            <DownloadIcon className="h-4 w-4" />
+            {exporting === "save" ? "Đang xuất…" : "Xuất PNG"}
+          </button>
+          {canCopy && (
+            <button type="button" disabled={!ready || exporting !== null} onClick={() => void doExport("copy")} title="Sao chép ảnh" aria-label="Sao chép ảnh" className={btn}>
+              <CopyImageIcon className="h-[18px] w-[18px]" />
+            </button>
+          )}
         </div>
       </div>
-      {!ready || selId === null ? (
-        <div className="mx-auto mt-6 h-1 w-16 animate-pulse rounded-full bg-slate-200" aria-label="Loading" />
-      ) : (
-        <>
-          <div className="max-h-32 shrink-0 overflow-y-auto px-2.5 pt-2 [scrollbar-width:thin]">
-            <BPartList
-              label="Vật thể"
-              value={selNode?.key ?? null}
-              items={partItems}
-              onChange={(key) => {
-                const node = outline.find((n) => n.key === key);
-                if (!node) return;
-                setSelKey(node.key);
-                setSelMatIds(node.matIds);
-                chooseMat(activeMat !== null && node.matIds.includes(activeMat) ? activeMat : (node.matIds[0] ?? null));
-              }}
-            />
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto p-2.5 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
-            {selNode && selNode.matIds.length > 1 && (
-              <BPanel title="Materials">
-                <BSeg label="Vật liệu" value={selId ?? -1} options={selNode.matIds.map((id) => ({ value: id, label: matNames[id] ?? `#${id + 1}`, title: matNames[id] }))} onChange={chooseMat} />
+      {ready && (
+        <div className="min-h-0 flex-1 overflow-y-auto p-2.5 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
+            <>
+              <BPanel title="Kích thước ảnh">
+                <BSeg
+                  label="Cạnh (px)"
+                  value={exportSize}
+                  options={EXPORT_SIZES.map((s) => ({
+                    value: s as number,
+                    label: String(s),
+                    disabled: s > sizeLimit,
+                    title: s > sizeLimit ? "Thiết bị này không đủ sức xuất cỡ này" : undefined,
+                  }))}
+                  onChange={setExportSize}
+                />
               </BPanel>
-            )}
-            {sharedWith.length > 0 && (
-              <p className="mb-2 rounded-[5px] bg-slate-100 px-2 py-1.5 text-[11px] leading-4 text-slate-500">Vật liệu này dùng chung với: {sharedWith.join(", ")}. Chỉnh ở đây sẽ đổi cả các vật thể đó.</p>
-            )}
-            {selTune && selIsWater && (
-              <>
-                <BPanel title="Color">
-                  <BColorBox label="Color" value={typeof selTune.params.color === "string" ? selTune.params.color : waterHex} onChange={(h) => changeWater(h, waterDensity)} />
-                  <BSlider label="Intensity" value={waterDensity} min={0} max={1} step={0.01} display={waterDensity === 0.5 ? "Default" : `${Math.round(waterDensity * 100)}%`} onChange={(d) => changeWater(waterHex, d)} />
-                </BPanel>
-                <BPanel title="Adjust">
-                  <TuneSliders
-                    info={selTune}
-                    onParam={changeTuneParam}
-                    keys={[
-                      ["sat", "Saturation"],
-                      ["light", "Brightness"],
-                      ["turbidity", "Turbidity"],
-                      ["surface", "Surface gloss"],
-                    ]}
-                  />
-                  <button type="button" onClick={() => resetTuneOne(selTune.id)} className={B_BTN}>
-                    Reset
-                  </button>
-                </BPanel>
-              </>
-            )}
-
-            {selTune && !selIsWater && (
-              <>
-                <BPanel title="Color">
-                  {selTune.canSwitch && (
-                    <BSeg
-                      label="Material"
-                      value={selTune.kind}
-                      options={[
-                        { value: "plastic" as TuneKind, label: "Plastic" },
-                        { value: "glass" as TuneKind, label: "Glass" },
-                      ]}
-                      onChange={(k) => changeTuneKind(selTune.id, k)}
-                    />
-                  )}
-                  <BColorBox
-                    label="Color"
-                    value={typeof selTune.params.color === "string" ? selTune.params.color : "#ffffff"}
-                    onChange={(h) => changeTuneParam(selTune.id, "color", h)}
-                    alpha={typeof selTune.params.opacity === "number" ? selTune.params.opacity : undefined}
-                    onAlpha={typeof selTune.params.opacity === "number" ? (a) => changeTuneParam(selTune.id, "opacity", Math.max(0.05, a)) : undefined}
-                  />
-                </BPanel>
-                <BPanel title="Adjust">
-                  <TuneSliders
-                    info={selTune}
-                    onParam={changeTuneParam}
-                    keys={
-                      selTune.kind === "glass"
-                        ? [
-                            ["absorb", "Color depth"],
-                            ["roughness", "Frosted"],
-                            ["specular", "Reflection"],
-                          ]
-                        : [
-                            ["roughness", "Roughness"],
-                            ["clearcoat", "Gloss"],
-                            ["transmission", "Transparency"],
-                            ["opacity", "Opacity"],
-                          ]
-                    }
-                  />
-                  <button type="button" onClick={() => resetTuneOne(selTune.id)} className={B_BTN}>
-                    Reset
-                  </button>
-                </BPanel>
-              </>
-            )}
-
-            {selIsLabel && (
-              <>
+              <BPanel title="Chất lượng">
+                <BSeg label="Độ mịn" value={exportSamples} options={EXPORT_SAMPLES.map((q) => ({ value: q.n as number, label: q.label }))} onChange={setExportSamples} />
+                <BCheck label="Nền trong suốt" checked={exportTransparent || bgTransparent} disabled={bgTransparent} onChange={setExportTransparent} />
+              </BPanel>
+            </>
+            <>
+              <BPanel title="Ánh sáng">
+                <BSlider label="Độ sáng" value={exposure} min={0.6} max={1.6} step={0.01} display={`${Math.round(exposure * 100)}%`} onChange={changeExposure} />
+                <BSlider label="Môi trường" value={light.gain} min={0.2} max={2.5} step={0.01} display={`${Math.round(light.gain * 100)}%`} onChange={(gain) => changeLight({ gain })} />
+                <BSlider label="Hướng sáng" value={light.rotate} min={-180} max={180} step={1} display={`${light.rotate}°`} onChange={(rotate) => changeLight({ rotate })} />
+              </BPanel>
+              <BPanel title="Tông màu">
+                <BSeg
+                  label="Kiểu màu"
+                  value={light.tone}
+                  options={(["Neutral", "ACES", "AgX"] as const).map((t) => ({ value: t, label: TONE_LABEL[t] }))}
+                  onChange={(tone) => changeLight({ tone })}
+                />
+              </BPanel>
+              <BPanel title="HDRI">
+                <BRow label="Tệp">
+                  <div className="flex items-center gap-1">
+                    <label className={`${B_BTN} cursor-pointer`} title=".hdr / .exr">
+                      <span className="truncate">{hdriName ?? "Chọn file"}</span>
                 <input
-                  ref={imageInput}
                   type="file"
-                  accept="image/png,image/jpeg,image/webp"
+                  accept=".hdr,.exr"
                   className="sr-only"
                   tabIndex={-1}
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     e.target.value = "";
-                    if (f) void loadImage(f);
+                    if (f) pickHdri(f);
                   }}
                 />
-                <BPanel title="Image">
-                  <div
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setImageDrag(true);
-                    }}
-                    onDragLeave={() => setImageDrag(false)}
-                    onDrop={onImageDrop}
-                    className={`flex flex-col items-center gap-2 rounded-[5px] border border-dashed px-2 py-3 text-center transition ${imageDrag ? "border-slate-900 bg-slate-100" : "border-slate-300 bg-slate-50"}`}
-                  >
-                    <ImageIcon className="h-5 w-5 text-slate-400" />
-                    <p className="text-[11px] text-slate-500">Drop an image here</p>
-                    <button type="button" disabled={imageBusy} onClick={() => imageInput.current?.click()} className={`${B_BTN} ${B_BTN_DARK}`}>
-                      {imageBusy ? "Processing…" : labelOn ? "Replace image" : "Upload image"}
-                    </button>
+                    </label>
+                    {hdriName && (
+                      <button type="button" onClick={() => pickHdri(null)} title="Bỏ HDRI" aria-label="Bỏ HDRI" className="grid h-6 w-6 shrink-0 place-items-center rounded-[5px] bg-slate-100 text-[13px] leading-none text-slate-700 hover:bg-slate-200">
+                        ×
+                      </button>
+                    )}
                   </div>
-                  {labelOn && (
-                    <>
-                      <button type="button" onClick={openLabelDialog} className={B_BTN}>
-                        Align
-                      </button>
-                      <BSlider label="Rotate" value={adjust.rotate} min={-180} max={180} step={1} display={`${adjust.rotate}°`} onChange={(rotate) => changeAdjust({ rotate })} />
-                      <BCheck label="Flip horizontally" checked={adjust.flip} onChange={(flip) => changeAdjust({ flip })} />
-                      <button type="button" onClick={restoreLabel} className={B_BTN}>
-                        Restore original label
-                      </button>
-                    </>
-                  )}
-                </BPanel>
-              </>
-            )}
-
-            {!selTune && selPlain && (
-              <>
-                <BPanel title="Color">
-                  <BColorBox
-                    label="Color"
-                    value={typeof selPlain.values.color === "string" ? selPlain.values.color : "#ffffff"}
-                    onChange={(h) => changePlain(selPlain.id, "color", h)}
-                    alpha={typeof selPlain.values.opacity === "number" ? selPlain.values.opacity : 1}
-                    onAlpha={(a) => changePlain(selPlain.id, "opacity", Math.max(0.05, a))}
-                  />
-                </BPanel>
-                <BPanel title="Adjust">
-                  {PLAIN_FIELDS.filter((f) => plainKeys.includes(f.k) && (!f.when || f.when(selPlain.values as TuneParams))).map((f) => (
-                    <PropField key={f.k} f={f} values={selPlain.values} onSet={(k, v) => changePlain(selPlain.id, k, v)} />
-                  ))}
-                  <button type="button" onClick={() => resetPlainOne(selPlain.id)} className={B_BTN}>
-                    Reset
-                  </button>
-                </BPanel>
-              </>
-            )}
-
-            {(selTune || selIsCap) && presetsBlock}
-          </div>
-        </>
+                </BRow>
+              </BPanel>
+              <BPanel title="Hiệu năng">
+                <BCheck label="Chế độ nhẹ" checked={lite} onChange={changeLite} />
+              </BPanel>
+            </>
+        </div>
       )}
     </div>
   );
 
   return (
     <div className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+1px)] z-10 flex flex-col bg-slate-100 text-slate-900 lg:grid lg:grid-cols-[17rem_minmax(0,1fr)_21rem] lg:grid-rows-[minmax(0,1fr)]">
-      {/* ===== Cột trái: thư viện vật liệu (trên điện thoại nằm ở tab Thư viện) ===== */}
-      <aside aria-label="Material settings" className="hidden min-h-0 flex-col border-r border-slate-200 bg-white lg:flex">
-        {materialsPanel}
+      {/* ===== Cột trái: xem trước + xuất ảnh + ánh sáng (trên điện thoại nằm ở tab Xuất) ===== */}
+      <aside aria-label="Xem trước và xuất ảnh" className="hidden min-h-0 flex-col border-r border-slate-200 bg-white lg:flex">
+        {previewPanel}
       </aside>
 
       {/* ===== Khung 3D ===== */}
@@ -3280,24 +3171,10 @@ export function Studio3DUtility() {
               : undefined
         }
       >
-        {/* ===== Nổi trên khung 3D (góc trên trái): đặt lại / sao chép / xuất PNG ===== */}
+        {/* ===== Nổi trên khung 3D (góc trên trái): đặt lại ===== */}
         <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-white/90 backdrop-blur p-1">
           <button type="button" disabled={!ready} onClick={resetAll} title="Đặt lại tất cả" aria-label="Đặt lại tất cả" className={iconBtn}>
             <RefreshIcon className="h-[18px] w-[18px]" />
-          </button>
-          {canCopy && (
-            <button type="button" disabled={!ready || exporting !== null} onClick={() => void doExport("copy")} title="Sao chép ảnh" aria-label="Sao chép ảnh" className={iconBtn}>
-              <CopyImageIcon className="h-[18px] w-[18px]" />
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={!ready || exporting !== null}
-            onClick={() => void doExport("save")}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl bg-black px-3.5 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-          >
-            <DownloadIcon className="h-4 w-4" />
-            {exporting === "save" ? "Đang xuất…" : "Xuất PNG"}
           </button>
         </div>
 
@@ -3418,7 +3295,7 @@ export function Studio3DUtility() {
                 onClick={() => setTab(t.id)}
                 className={`grid h-8 w-8 shrink-0 place-items-center rounded-md transition focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60 ${
                   on ? "bg-black text-white" : "text-slate-500 hover:bg-slate-100 hover:text-slate-950"
-                } ${t.id === "library" ? "lg:hidden" : ""}`}
+                } ${t.id === "export" ? "lg:hidden" : ""}`}
               >
                 {t.icon}
               </button>
@@ -3427,11 +3304,11 @@ export function Studio3DUtility() {
         </nav>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {ready && cur !== "library" && (
+          {ready && cur !== "export" && (
             <Outliner title={active?.name ?? "Chai"} nodes={outline} selKey={selKey} activeMat={activeMat} hidden={hidden} onSelect={selectNode} onToggle={toggleHidden} onRename={studioAdmin && adminLoaded ? renameNode : undefined} />
           )}
           <div className="min-h-0 flex-1 overflow-y-auto p-2.5 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
-          {cur !== "library" && (
+          {cur !== "export" && (
             <div className="mb-2 flex h-8 items-center gap-2 rounded-lg bg-slate-100 px-2.5 text-[12px] text-slate-900">
               <span className="shrink-0 text-slate-500 [&>svg]:h-4 [&>svg]:w-4">{tabs.find((t) => t.id === cur)?.icon}</span>
               <span className="truncate font-medium">{tabs.find((t) => t.id === cur)?.label}</span>
@@ -3619,7 +3496,7 @@ export function Studio3DUtility() {
             </BPanel>
           )}
 
-          {ready && cur === "library" && <div className="-m-2.5 h-[44dvh] bg-white text-slate-900 lg:hidden">{materialsPanel}</div>}
+          {ready && cur === "export" && <div className="-m-2.5 h-[44dvh] bg-white text-slate-900 lg:hidden">{previewPanel}</div>}
 
           {ready && cur === "bg" && (
             <>
@@ -3656,54 +3533,8 @@ export function Studio3DUtility() {
             </>
           )}
 
-          {ready && cur === "light" && (
-            <>
-              <BPanel title="Ánh sáng">
-                <BSlider label="Độ sáng" value={exposure} min={0.6} max={1.6} step={0.01} display={`${Math.round(exposure * 100)}%`} onChange={changeExposure} />
-                <BSlider label="Môi trường" value={light.gain} min={0.2} max={2.5} step={0.01} display={`${Math.round(light.gain * 100)}%`} onChange={(gain) => changeLight({ gain })} />
-                <BSlider label="Hướng sáng" value={light.rotate} min={-180} max={180} step={1} display={`${light.rotate}°`} onChange={(rotate) => changeLight({ rotate })} />
-              </BPanel>
-              <BPanel title="Tông màu">
-                <BSeg
-                  label="Kiểu màu"
-                  value={light.tone}
-                  options={(["Neutral", "ACES", "AgX"] as const).map((t) => ({ value: t, label: TONE_LABEL[t] }))}
-                  onChange={(tone) => changeLight({ tone })}
-                />
-              </BPanel>
-              <BPanel title="HDRI">
-                <input
-                  ref={hdriInput}
-                  type="file"
-                  accept=".hdr,.exr"
-                  className="sr-only"
-                  tabIndex={-1}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = "";
-                    if (f) pickHdri(f);
-                  }}
-                />
-                <BRow label="Tệp">
-                  <div className="flex items-center gap-1">
-                    <button type="button" onClick={() => hdriInput.current?.click()} className={B_BTN} title=".hdr / .exr">
-                      <span className="truncate">{hdriName ?? "Chọn file"}</span>
-                    </button>
-                    {hdriName && (
-                      <button type="button" onClick={() => pickHdri(null)} title="Bỏ HDRI" aria-label="Bỏ HDRI" className="grid h-6 w-6 shrink-0 place-items-center rounded-[5px] bg-slate-100 text-[13px] leading-none text-slate-700 hover:bg-slate-200">
-                        ×
-                      </button>
-                    )}
-                  </div>
-                </BRow>
-              </BPanel>
-              <BPanel title="Hiệu năng">
-                <BCheck label="Chế độ nhẹ" checked={lite} onChange={changeLite} />
-              </BPanel>
-            </>
-          )}
-
           {ready && cur === "material" && (
+            <>
             <MaterialInspector
               hasSelection={selKey !== null}
               matIds={selMatIds}
@@ -3722,29 +3553,56 @@ export function Studio3DUtility() {
               onAlign={activeMat !== null && labelMatIds.includes(activeMat) ? openLabelDialog : undefined}
               adminKind={adminLoaded && activeMat !== null ? { value: tunes.find((t) => t.id === activeMat)?.kind ?? "none", onChange: (k) => pickAdminMaterial(activeMat, k) } : undefined}
             />
-          )}
-
-          {ready && cur === "export" && (
-            <>
-              <BPanel title="Kích thước ảnh">
-                <BSeg
-                  label="Cạnh (px)"
-                  value={exportSize}
-                  options={EXPORT_SIZES.map((s) => ({
-                    value: s as number,
-                    label: String(s),
-                    disabled: s > sizeLimit,
-                    title: s > sizeLimit ? "Thiết bị này không đủ sức xuất cỡ này" : undefined,
-                  }))}
-                  onChange={setExportSize}
+            {selIsLabel && (
+              <>
+                <input
+                  ref={imageInput}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  tabIndex={-1}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) void loadImage(f);
+                  }}
                 />
-              </BPanel>
-              <BPanel title="Chất lượng">
-                <BSeg label="Độ mịn" value={exportSamples} options={EXPORT_SAMPLES.map((q) => ({ value: q.n as number, label: q.label }))} onChange={setExportSamples} />
-                <BCheck label="Nền trong suốt" checked={exportTransparent || bgTransparent} disabled={bgTransparent} onChange={setExportTransparent} />
-              </BPanel>
+                <BPanel title="Image">
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setImageDrag(true);
+                    }}
+                    onDragLeave={() => setImageDrag(false)}
+                    onDrop={onImageDrop}
+                    className={`flex flex-col items-center gap-2 rounded-[5px] border border-dashed px-2 py-3 text-center transition ${imageDrag ? "border-slate-900 bg-slate-100" : "border-slate-300 bg-slate-50"}`}
+                  >
+                    <ImageIcon className="h-5 w-5 text-slate-400" />
+                    <p className="text-[11px] text-slate-500">Drop an image here</p>
+                    <button type="button" disabled={imageBusy} onClick={() => imageInput.current?.click()} className={`${B_BTN} ${B_BTN_DARK}`}>
+                      {imageBusy ? "Processing…" : labelOn ? "Replace image" : "Upload image"}
+                    </button>
+                  </div>
+                  {labelOn && (
+                    <>
+                      <button type="button" onClick={openLabelDialog} className={B_BTN}>
+                        Align
+                      </button>
+                      <BSlider label="Rotate" value={adjust.rotate} min={-180} max={180} step={1} display={`${adjust.rotate}°`} onChange={(rotate) => changeAdjust({ rotate })} />
+                      <BCheck label="Flip horizontally" checked={adjust.flip} onChange={(flip) => changeAdjust({ flip })} />
+                      <button type="button" onClick={restoreLabel} className={B_BTN}>
+                        Restore original label
+                      </button>
+                    </>
+                  )}
+                </BPanel>
+              </>
+            )}
+
+            {(selTune || selIsCap) && presetsBlock}
             </>
           )}
+
           </div>
         </div>
       </section>
