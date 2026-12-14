@@ -8,9 +8,9 @@ type Tool = "orbit" | "pan" | "zoom";
 type XYZ = { x: number; y: number; z: number };
 
 const TOOLS: { id: Tool; label: string; path: string }[] = [
-  { id: "orbit", label: "Xoay (chuột trái)", path: "M20 12a8 8 0 1 1-2.6-5.9M18 3v4h-4" },
-  { id: "pan", label: "Di chuyển (chuột phải)", path: "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" },
-  { id: "zoom", label: "Thu phóng (lăn chuột)", path: "M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM15.5 15.5 21 21M8 10.5h5M10.5 8v5" },
+  { id: "orbit", label: "Xoay (chuột trái)", path: "M16.47 7.5C15.64 4.24 13.95 2 12 2 9.24 2 7 6.48 7 12s2.24 10 5 10c.34 0 .68-.07 1-.2M15.19 13.71l3.82 1.86-1.86 3.81M19 15.57c-1.8.89-4.27 1.43-7 1.43-5.52 0-10-2.24-10-5s4.48-5 10-5c4.84 0 8.87 1.72 9.8 4" },
+  { id: "pan", label: "Di chuyển (chuột phải)", path: "M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" },
+  { id: "zoom", label: "Thu phóng (lăn chuột)", path: "M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM21 21l-4.35-4.35M11 8v6M8 11h6" },
 ];
 
 function move(v: Viewer, tool: Tool, dx: number, dy: number) {
@@ -59,7 +59,7 @@ export function NavTools({ getViewer }: { getViewer: () => Viewer | null }) {
     last.current = null;
   };
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1">
       {TOOLS.map((t) => (
         <button
           key={t.id}
@@ -81,9 +81,9 @@ export function NavTools({ getViewer }: { getViewer: () => Viewer | null }) {
           onPointerUp={stop}
           onPointerCancel={stop}
           onLostPointerCapture={stop}
-          className="grid h-9 w-9 cursor-grab touch-none place-items-center rounded-full border border-slate-200/80 bg-white/90 text-slate-700 backdrop-blur transition hover:bg-slate-100 active:cursor-grabbing active:bg-slate-900 active:text-white"
+          className="grid h-9 w-9 cursor-grab touch-none place-items-center rounded-lg text-slate-600 transition hover:text-slate-950 active:scale-90 active:cursor-grabbing active:text-black focus-visible:outline focus-visible:outline-1 focus-visible:outline-slate-900/60"
         >
-          <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg viewBox="0 0 24 24" className="h-[22px] w-[22px]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d={t.path} />
           </svg>
         </button>
