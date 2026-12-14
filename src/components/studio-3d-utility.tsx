@@ -3406,9 +3406,12 @@ export function Studio3DUtility() {
           )}
 
           {cur === "model" && (
-            <BPanel title="Mẫu chai">
-              <ul className="-mx-1 space-y-0.5" aria-label="Mẫu chai">
-                {STUDIO_MODELS.map((m) => {
+            <BPanel title="Mẫu">
+              {([["Chai", false], ["Lon", true]] as const).map(([label, isCan]) => (
+                <div key={label} className="mb-2 last:mb-0">
+                  <p className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{label}</p>
+                  <ul className="-mx-1 space-y-0.5" aria-label={label}>
+                {STUDIO_MODELS.filter((m) => /^lon\b/i.test(m.name) === isCan).map((m) => {
                   const on = m.id === modelId;
                   return (
                     <li key={m.id}>
@@ -3421,22 +3424,16 @@ export function Studio3DUtility() {
                           if (adminLoaded) snapshotAdmin(); // giữ các chỉnh đang làm để mở lại sau
                           void loadModel(m);
                         }}
-                        className={`flex w-full items-center gap-2 rounded-[5px] px-1.5 py-1 text-left transition disabled:cursor-wait ${on ? "bg-black text-white" : "text-slate-800 hover:bg-slate-100"}`}
+                        className={`flex w-full items-center rounded-[5px] px-2 py-1.5 text-left transition disabled:cursor-wait ${on ? "bg-black text-white" : "text-slate-800 hover:bg-slate-100"}`}
                       >
-                        {m.thumb ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={m.thumb} alt="" className="h-7 w-7 shrink-0 rounded-[4px] bg-slate-100 object-cover" />
-                        ) : (
-                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-slate-100 text-slate-600">
-                            <CubeIcon className="h-4 w-4" />
-                          </span>
-                        )}
                         <span className="min-w-0 truncate text-[12px]">{m.name}</span>
                       </button>
                     </li>
                   );
                 })}
               </ul>
+                </div>
+              ))}
             </BPanel>
           )}
 
