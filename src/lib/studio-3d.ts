@@ -1143,3 +1143,58 @@ export function disposeModel(v: Viewer, store: PartStore | null) {
   });
   v.dispose();
 }
+
+/** Phần chiều cao khung xuất mà chai / lon chiếm (giống nhau cho mọi mẫu). */
+const FIT_FILL = 0.84;
+
+type FitNode = {
+  isMesh?: boolean;
+  visible: boolean;
+  matrixWorld: { elements: ArrayLike<number> };
+  geometry?: { boundingBox: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } } | null; computeBoundingBox(): void };
+  updateWorldMatrix(parents: boolean, children: boolean): void;
+  traverseVisible(cb: (o: FitNode) => void): void;
+};
+
+/** Đặt camera sao cho mẫu nằm giữa và chiếm FIT_FILL khung vuông (cạnh sidePx) ở giữa khung nhìn. */
+export function fitToFrame(v: Viewer, host: HTMLElement, sidePx: number) {
+  const root = v.root as unknown as FitNode;
+  root.updateWorldMatrix(true, true);
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  root.traverseVisible((o) => {
+    const g = o.geometry;
+    if (!o.isMesh || !g) return;
+    g.computeBoundingBox();
+    const b = g.boundingBox;
+    if (!b) return;
+    const m = o.matrixWorld.elements;
+    for (let i = 0; i < 8; i++) {
+      const x = i & 1 ? b.max.x : b.min.x;
+      const y = i & 2 ? b.max.y : b.min.y;
+      const z = i & 4 ? b.max.z : b.min.z;
+      for (let a = 0; a < 3; a++) {
+        const w = m[a]! * x + m[4 + a]! * y + m[8 + a]! * z + m[12 + a]!;
+        lo[a] = Math.min(lo[a]!, w);
+        hi[a] = Math.max(hi[a]!, w);
+      }
+    }
+  });
+  if (!Number.isFinite(lo[0]!) || sidePx <= 0) return;
+  const [cx, cy, cz] = [0, 1, 2].map((a) => (lo[a]! + hi[a]!) / 2) as [number, number, number];
+  const depth = Math.max(hi[0]! - lo[0]!, hi[2]! - lo[2]!);
+  const size = Math.max(hi[1]! - lo[1]!, depth);
+  const fov = 30;
+  const visible = (size * host.clientHeight) / (FIT_FILL * sidePx);
+  const dist = visible / (2 * Math.tan((fov * Math.PI) / 360)) + depth / 2;
+  const p = v.camera.position;
+  const t = v.controls.target;
+  // giữ nguyên góc xoay ngang, góc nhìn xuống cố định 8 độ cho mọi mẫu
+  const azimuth = Math.atan2(p.x - t.x, p.z - t.z);
+  const tilt = (8 * Math.PI) / 180;
+  t.set(cx, cy, cz);
+  p.set(cx + dist * Math.cos(tilt) * Math.sin(azimuth), cy + dist * Math.sin(tilt), cz + dist * Math.cos(tilt) * Math.cos(azimuth));
+  v.camera.fov = fov;
+  v.camera.updateProjectionMatrix();
+  v.controls.update();
+}

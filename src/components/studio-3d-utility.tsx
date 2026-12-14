@@ -26,6 +26,7 @@ import {
   prepareImage,
   prettyName,
   readPose,
+  fitToFrame,
   renderToBlob,
   replaceImage,
   resetAllParts,
@@ -1773,6 +1774,7 @@ export function Studio3DUtility() {
         // Sàn lưới chỉ vẽ mặt trên (FrontSide): xoay xuống dưới đáy chai vẫn thấy chai, không bị sàn đục che.
         if (v.grid) v.grid.material.side = 0;
         bgColorRef.current = v.scene.background;
+        fitToFrame(v, host, Math.min(host.clientWidth, host.clientHeight) * frameScale);
         poseRef.current = readPose(v);
         setSizeLimit(maxRenderSize(v));
 
