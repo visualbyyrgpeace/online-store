@@ -1558,7 +1558,7 @@ export function Studio3DUtility() {
   const [exportSize, setExportSize] = useState<number>(2048);
   const [snap, setSnap] = useState<{ url: string } | null>(null);
   const [exportSamples, setExportSamples] = useState<number>(8);
-  const [exportTransparent, setExportTransparent] = useState(false); // mặc định xuất đúng như khung nhìn 3D (có nền)
+  const [exportTransparent, setExportTransparent] = useState(true); // mặc định ảnh xem trước / xuất có nền trong suốt
   const [exporting, setExporting] = useState<"save" | "copy" | null>(null);
   const [sizeLimit, setSizeLimit] = useState(Infinity);
 
@@ -3407,7 +3407,7 @@ export function Studio3DUtility() {
           role="toolbar"
           aria-label="Góc nhìn"
           aria-orientation="vertical"
-          className="absolute left-3 top-1/2 z-10 flex -translate-y-1/2 flex-col items-stretch gap-0.5 rounded-2xl border border-slate-200/80 bg-white/90 p-1 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.25)] backdrop-blur"
+          className="absolute left-3 top-1/2 z-10 flex -translate-y-1/2 flex-col items-stretch gap-0.5 rounded-2xl border border-slate-200/80 bg-white/90 p-1 backdrop-blur"
         >
           {VIEWS.map((v) => (
             <button
