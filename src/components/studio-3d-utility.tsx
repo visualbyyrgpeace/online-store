@@ -238,8 +238,6 @@ function LabelPlacer({
   imgH,
   rect,
   onChange,
-  bg,
-  onBg,
   uv,
 }: {
   uv: string | null; // khung UV (SVG) hiển thị trong khung, chỉ để canh, không in lên chai
@@ -249,8 +247,6 @@ function LabelPlacer({
   imgH: number;
   rect: LabelRect; // vị trí ảnh trong khung UV (giữ nguyên định dạng cũ)
   onChange: (r: LabelRect) => void;
-  bg: string;
-  onBg: (hex: string) => void;
 }) {
   void aspect;
   const stage = useRef<HTMLDivElement>(null);
@@ -526,7 +522,6 @@ function LabelPlacer({
           <button type="button" className={chip} onClick={() => commit({ x: 0, y: 0, w: 100, h: 100 })} title="Khung UV khít đúng mép ảnh nhãn">
             Vừa vặn
           </button>
-          <StudioColorSwatch value={bg} onChange={onBg} label="Màu nền khung" className="h-9 w-9 rounded-xl border border-slate-200" />
         </div>
       </div>
     </div>
@@ -3807,8 +3802,6 @@ export function Studio3DUtility() {
                   imgH={pending.canvas.height}
                   rect={placement}
                   onChange={setPlacement}
-                  bg={frameBg}
-                  onBg={setFrameBg}
                   uv={uvShow ? (active?.uv ?? null) : null}
                 />
               ) : (
