@@ -113,7 +113,6 @@ import {
   LayersIcon,
   RefreshIcon,
   RotateIcon,
-  SquareDashedIcon,
 } from "@/components/utilities/tool-icons";
 
 /* ---------- giao diện nhỏ dùng lại ---------- */
@@ -3008,7 +3007,6 @@ export function Studio3DUtility() {
 
   const allTabs: { id: TabId; label: string; icon: ReactNode }[] = [
     { id: "model", label: "Chai", icon: <CubeIcon className="h-[18px] w-[18px]" /> },
-    { id: "bg", label: "Nền", icon: <SquareDashedIcon className="h-[18px] w-[18px]" /> },
     { id: "material", label: "Vật liệu", icon: <LayersIcon className="h-[18px] w-[18px]" /> },
     { id: "export", label: "Xem trước & xuất", icon: <DownloadIcon className="h-[18px] w-[18px]" /> },
   ];
@@ -3094,6 +3092,9 @@ export function Studio3DUtility() {
                   }))}
                   onChange={setExportSize}
                 />
+              </BPanel>
+              <BPanel title="Khung">
+                <BSlider label="Cỡ khung" value={frameScale} min={0.4} max={1} step={0.01} display={`${Math.round(frameScale * 100)}%`} onChange={setFrameScale} />
               </BPanel>
               <BPanel title="Chất lượng">
                 <BSeg label="Độ mịn" value={exportSamples} options={EXPORT_SAMPLES.map((q) => ({ value: q.n as number, label: q.label }))} onChange={setExportSamples} />
@@ -3498,40 +3499,6 @@ export function Studio3DUtility() {
 
           {ready && cur === "export" && <div className="-m-2.5 h-[44dvh] bg-white text-slate-900 lg:hidden">{previewPanel}</div>}
 
-          {ready && cur === "bg" && (
-            <>
-              <BPanel title="Màu nền">
-                <BRow label="Màu">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {BG_COLORS.map((c) => (
-                      <BSwatch key={c} color={c} label={c} active={!bgTransparent && bgHex.toLowerCase() === c} onClick={() => changeBg(c)} />
-                    ))}
-                    <BColorPick
-                      value={bgHex}
-                      label="Màu khác"
-                      onChange={(h) => {
-                        setBgHex(h);
-                        applyBackground(h, bgTransparent);
-                      }}
-                      alpha={bgTransparent ? 0 : 1}
-                      onAlpha={(a) => {
-                        const on = a < 0.5;
-                        if (on !== bgTransparent) changeTransparent(on);
-                      }}
-                    />
-                  </div>
-                </BRow>
-                <BCheck label="Trong suốt" checked={bgTransparent} onChange={changeTransparent} />
-              </BPanel>
-              <BPanel title="Hiển thị">
-                <BCheck label="Lưới sàn" checked={showGrid} disabled={bgTransparent} onChange={changeGrid} />
-                <BCheck label="Trục XYZ" checked={showAxes} onChange={setShowAxes} />
-              </BPanel>
-              <BPanel title="Khung">
-                <BSlider label="Cỡ khung" value={frameScale} min={0.4} max={1} step={0.01} display={`${Math.round(frameScale * 100)}%`} onChange={setFrameScale} />
-              </BPanel>
-            </>
-          )}
 
           {ready && cur === "material" && (
             <>
