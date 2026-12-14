@@ -22,12 +22,15 @@ export type StudioModel = {
   thumb?: string;
   /** Khung UV (SVG) đi kèm gói chai: hiện đè lên khung căn nhãn để canh ảnh (không bắt buộc). */
   uv?: string;
-  /** HDRI môi trường (không bắt buộc, nặng ~95 MB nên mặc định không dùng). */
+  /** HDRI riêng của mẫu (không bắt buộc; mặc định dùng DEFAULT_HDRI). */
   hdri?: { url: string; type: "exr" | "hdr" };
   /** Tên mesh (hoặc nhóm cha) của nhãn và nắp trong tệp GLB. */
   labelMesh: string;
   capMesh: string;
 };
+
+/** HDRI mặc định cho mọi mẫu (bản 2K rút gọn từ buikslotermeerplein_4k.exr). */
+export const DEFAULT_HDRI: NonNullable<StudioModel["hdri"]> = { url: `${BASE}/3d-studio/hdri/studio.exr`, type: "exr" };
 
 const folder = (id: string) => `${ROOT}/${id}`;
 

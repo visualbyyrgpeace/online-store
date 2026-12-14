@@ -85,7 +85,7 @@ import {
   type TuneKind,
   type TuneParams,
 } from "@/lib/studio-3d-materials";
-import { STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
+import { DEFAULT_HDRI, STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
 import { GlbError, bakeMaterials, convertKinds, guessKinds, makeZip, packGlb, parseGlb, prepareImport, type GltfJson, type LiveMat, type MatKind, type ZipFile } from "@/lib/studio-3d-glb";
 import { PresetLibrary } from "@/components/studio-3d-presets";
 import { AxisGizmo, type AxisDir } from "@/components/studio-3d-gizmo";
@@ -1725,7 +1725,7 @@ export function Studio3DUtility() {
         waterParamsRef.current = waterParamsFrom(cfg);
         const sceneCfg = (cfg.scene ?? {}) as Record<string, unknown>;
 
-        const hdri = customHdriRef.current ?? model.hdri;
+        const hdri = customHdriRef.current ?? model.hdri ?? DEFAULT_HDRI;
         // viewer.js tự quay về ánh sáng studio khi không đọc được HDRI (chỉ ghi console.warn),
         // nên bắt lại cảnh báo đó để báo cho người dùng thay vì im lặng.
         const hdriFlag = { failed: false };
