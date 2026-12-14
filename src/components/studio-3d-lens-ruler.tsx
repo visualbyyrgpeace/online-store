@@ -26,6 +26,7 @@ const tToFov = (t: number) => {
   const f = F_MIN * Math.pow(F_MAX / F_MIN, t);
   return (2 * Math.atan(SENSOR_H / 2 / f) * 180) / Math.PI;
 };
+const MARKS = [12, 14, 16, 18, 21, 24, 28, 35, 40, 45, 50, 60, 70, 85, 100, 120, 135, 170, 200]; // số mm ghi trên thước
 const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n);
 
 export function LensRuler({ getViewer }: { getViewer: () => Viewer | null }) {
@@ -87,7 +88,7 @@ export function LensRuler({ getViewer }: { getViewer: () => Viewer | null }) {
   useEffect(() => {
     const cv = canvasRef.current;
     if (!cv) return;
-    const H = 40;
+    const H = 34;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = Math.round(width * dpr);
     cv.height = Math.round(H * dpr);
@@ -105,14 +106,26 @@ export function LensRuler({ getViewer }: { getViewer: () => Viewer | null }) {
       const x = width / 2 + pos - offset;
       const major = i % 10 === 0;
       const mid = i % 5 === 0;
-      const h = major ? 20 : mid ? 14 : 8;
-      ctx.strokeStyle = major ? "#0f172a" : mid ? "#475569" : "#94a3b8";
-      ctx.lineWidth = major ? 1.6 : 1.1;
+      const h = major ? 11 : mid ? 8 : 5;
+      ctx.strokeStyle = major ? "#64748b" : mid ? "#94a3b8" : "#cbd5e1";
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(x, H - 6);
-      ctx.lineTo(x, H - 6 - h);
+      ctx.moveTo(x, H - 5);
+      ctx.lineTo(x, H - 5 - h);
       ctx.stroke();
     }
+    // số tiêu cự: nhỏ, mờ, nằm trên vạch; chính giữa là tiêu cự đang dùng
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "500 9px ui-sans-serif, system-ui, sans-serif";
+    ctx.fillStyle = "#94a3b8";
+    for (const mm of MARKS) {
+      const x = width / 2 + (Math.log(mm / F_MIN) / Math.log(F_MAX / F_MIN)) * LEN - offset;
+      if (Math.abs(x - width / 2) > 26) ctx.fillText(String(mm), x, 10);
+    }
+    ctx.font = "600 10px ui-sans-serif, system-ui, sans-serif";
+    ctx.fillStyle = "#ef4444";
+    ctx.fillText(`${Math.round(F_MIN * Math.pow(F_MAX / F_MIN, t))} mm`, width / 2, 10);
   }, [t, width]);
 
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -144,7 +157,7 @@ export function LensRuler({ getViewer }: { getViewer: () => Viewer | null }) {
   };
 
   return (
-    <div ref={boxRef} className="pointer-events-none w-full max-w-[22rem]">
+    <div ref={boxRef} className="pointer-events-none w-full max-w-[18rem]">
       <div
         role="slider"
         tabIndex={0}
@@ -159,7 +172,7 @@ export function LensRuler({ getViewer }: { getViewer: () => Viewer | null }) {
         onKeyDown={onKey}
         onWheel={(e) => apply(t + e.deltaY * 0.0006)}
         onDoubleClick={() => apply(home.current)}
-        className={`pointer-events-auto relative h-10 touch-none select-none overflow-hidden rounded-2xl border border-slate-200/80 bg-white/90 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.25)] outline-none backdrop-blur focus-visible:ring-2 focus-visible:ring-slate-900/50 ${
+        className={`pointer-events-auto relative h-[34px] touch-none select-none overflow-hidden rounded-xl border border-slate-200/60 bg-white/70 shadow-sm outline-none backdrop-blur focus-visible:ring-2 focus-visible:ring-slate-900/50 ${
           dragging ? "cursor-grabbing" : "cursor-grab"
         }`}
       >
@@ -168,7 +181,7 @@ export function LensRuler({ getViewer }: { getViewer: () => Viewer | null }) {
           className="absolute inset-0 h-full w-full"
           style={{ maskImage: "linear-gradient(to right, transparent, #000 22%, #000 78%, transparent)", WebkitMaskImage: "linear-gradient(to right, transparent, #000 22%, #000 78%, transparent)" }}
         />
-        <span className="pointer-events-none absolute inset-y-1.5 left-1/2 w-[2px] -translate-x-1/2 rounded-full bg-red-500" aria-hidden="true" />
+        <span className="pointer-events-none absolute bottom-1 left-1/2 h-[15px] w-[1.5px] -translate-x-1/2 rounded-full bg-red-500" aria-hidden="true" />
       </div>
     </div>
   );
