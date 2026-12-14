@@ -1187,13 +1187,9 @@ export function fitToFrame(v: Viewer, host: HTMLElement, sidePx: number) {
   const fov = 30;
   const visible = (size * host.clientHeight) / (FIT_FILL * sidePx);
   const dist = visible / (2 * Math.tan((fov * Math.PI) / 360)) + depth / 2;
-  const p = v.camera.position;
-  const t = v.controls.target;
-  // giữ nguyên góc xoay ngang, góc nhìn xuống cố định 8 độ cho mọi mẫu
-  const azimuth = Math.atan2(p.x - t.x, p.z - t.z);
-  const tilt = (8 * Math.PI) / 180;
-  t.set(cx, cy, cz);
-  p.set(cx + dist * Math.cos(tilt) * Math.sin(azimuth), cy + dist * Math.sin(tilt), cz + dist * Math.cos(tilt) * Math.cos(azimuth));
+  // mở mẫu nào cũng nhìn thẳng chính diện: không xoay ngang, không chúi xuống
+  v.controls.target.set(cx, cy, cz);
+  v.camera.position.set(cx, cy, cz + dist);
   v.camera.fov = fov;
   v.camera.updateProjectionMatrix();
   v.controls.update();
