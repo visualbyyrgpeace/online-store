@@ -70,6 +70,8 @@ export type Viewer = {
   renderer: {
     domElement: HTMLCanvasElement;
     toneMappingExposure: number;
+    /** Tỉ lệ kích thước ảnh khúc xạ (kính/nước) so với khung vẽ. Có từ three.js r17x. */
+    transmissionResolutionScale?: number;
     capabilities: { maxTextureSize: number; getMaxAnisotropy(): number };
     getContext(): WebGL2RenderingContext | WebGLRenderingContext;
     getPixelRatio(): number;
@@ -735,12 +737,18 @@ export function maxRenderSize(v: Viewer): number {
 /* ---------- nền trong suốt: chỉ cắt bỏ phần nền bên ngoài hình dáng chai ---------- */
 
 /**
- * Ghép ảnh render trên nền trắng (color) với mặt nạ hình dáng chai (mask, trắng = có chai, đen = nền).
- * Ngoài chai: trong suốt hoàn toàn. Trong chai: giữ đúng như render trên nền trắng, kể cả chỗ nhìn xuyên qua
- * kính và nước (không làm mờ xuyên thấu). Riêng viền răng cưa được tách khỏi nền trắng để không bị viền trắng.
+ * Ghép ảnh render trên nền `bg` (color) với mặt nạ hình dáng chai (mask, trắng = có chai, đen = nền).
+ * Ngoài chai: trong suốt hoàn toàn. Trong chai: giữ đúng như render trên nền `bg`, kể cả chỗ nhìn xuyên qua
+ * kính và nước (không làm mờ xuyên thấu). Riêng viền răng cưa được tách khỏi nền `bg` để không bị viền màu nền.
  * Kết quả ghi vào o (RGBA, alpha thẳng, không nhân trước).
  */
-export function cutoutRows(color: Uint8ClampedArray, mask: Uint8ClampedArray, o: Uint8ClampedArray) {
+export function cutoutRows(
+  color: Uint8ClampedArray,
+  mask: Uint8ClampedArray,
+  o: Uint8ClampedArray,
+  /** Màu nền (sRGB 0..255) mà ảnh `color` đã được render trên đó. Mặc định trắng. */
+  bg: readonly [number, number, number] = [255, 255, 255],
+) {
   for (let i = 0; i + 3 < color.length; i += 4) {
     const m = mask[i] ?? 0;
     if (m < 1) {
@@ -758,8 +766,8 @@ export function cutoutRows(color: Uint8ClampedArray, mask: Uint8ClampedArray, o:
       continue;
     }
     const c = m / 255;
-    const k = 255 * (1 - c); // phần nền trắng lẫn vào điểm ảnh viền
     for (let j = 0; j < 3; j++) {
+      const k = (bg[j] ?? 255) * (1 - c); // phần nền lẫn vào điểm ảnh viền
       const v = ((color[i + j] ?? 0) - k) / c;
       o[i + j] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
     }
@@ -767,7 +775,7 @@ export function cutoutRows(color: Uint8ClampedArray, mask: Uint8ClampedArray, o:
   }
 }
 
-function cutoutCanvas(color: HTMLCanvasElement, mask: HTMLCanvasElement, W: number, H: number): HTMLCanvasElement {
+function cutoutCanvas(color: HTMLCanvasElement, mask: HTMLCanvasElement, W: number, H: number, bg: readonly [number, number, number]): HTMLCanvasElement {
   const cctx = color.getContext("2d");
   const mctx = mask.getContext("2d");
   const out = document.createElement("canvas");
@@ -781,7 +789,7 @@ function cutoutCanvas(color: HTMLCanvasElement, mask: HTMLCanvasElement, W: numb
     const c = cctx.getImageData(0, y, W, h);
     const m = mctx.getImageData(0, y, W, h);
     const o = octx.createImageData(W, h);
-    cutoutRows(c.data, m.data, o.data);
+    cutoutRows(c.data, m.data, o.data, bg);
     octx.putImageData(o, 0, y);
   }
   return out;
@@ -853,6 +861,7 @@ export async function renderToBlob(
   const { renderer, scene, camera } = v;
   const prevRatio = renderer.getPixelRatio();
   const prevBg = scene.background;
+  const prevTScale = renderer.transmissionResolutionScale;
   let pending: Promise<Blob | null>;
   let prevRotate: boolean | null = null;
   try {
@@ -864,12 +873,23 @@ export async function renderToBlob(
     const scale = square ? RW / (frameSide as number) : 1;
     const fullW = square ? cw * scale : RW;
     const fullH = square ? ch * scale : RH;
+
+    // Độ mờ của kính/nhựa nhám/nước do three.js tính theo kích thước ảnh khúc xạ (lod = log2(rộng) × độ nhám).
+    // Để mặc định (bằng cả ảnh xuất, tới 4096²) thì độ mờ khác khung nhìn 3D, lại rất nặng bộ nhớ GPU
+    // (half-float + khử răng cưa 4x) và trên máy yếu kính có thể hỏng. Giữ ảnh khúc xạ cùng mật độ điểm ảnh
+    // với khung nhìn đang xem (không nhỏ hơn) thì hiệu ứng khớp với khung nhìn, nhẹ hơn mà vẫn mượt (lọc bicubic).
+    if (typeof prevTScale === "number") {
+      const outPerCss = square ? RW / (frameSide as number) : RW / cw; // điểm ảnh xuất ra trên mỗi px màn hình
+      renderer.transmissionResolutionScale = Math.min(prevTScale, Math.max(0.1, prevRatio / outPerCss));
+    }
     const baseX = square ? (fullW - RW) / 2 : 0;
     const baseY = square ? (fullH - RH) / 2 : 0;
 
     // Nền trong suốt: chỉ cắt bỏ phần nền bên ngoài hình dáng chai. Bên trong chai (kể cả chỗ nhìn xuyên qua
-    // kính và nước) giữ đúng như render trên nền trắng, không làm mờ xuyên thấu.
-    // (Render thẳng với nền alpha 0 thì three.js ép lớp nhìn xuyên lấy nền trắng nửa trong làm chai bị trắng đục.)
+    // kính và nước) phải giống hệt khung nhìn 3D, nên ảnh màu được render trên ĐÚNG màu nền đang hiển thị
+    // (kính/nước khúc xạ nền, nên render trên nền trắng sẽ làm màu vật liệu lệch khi nền không phải màu trắng).
+    // Khi khung nhìn không có màu nền (nền trong suốt) thì dùng nền trắng đặc để ba.js không ép lớp nhìn xuyên
+    // lấy nền trắng nửa trong làm chai bị trắng đục.
     const matting = transparent || !bgVisible;
     // Cộng dồn nhiều lần render với camera lệch dưới 1 pixel rồi lấy trung bình (khử răng cưa, làm mềm vệt sáng).
     // Ở cỡ 4096 chỉ cộng dồn tối đa 8 lần.
@@ -918,9 +938,19 @@ export async function renderToBlob(
     let result: HTMLCanvasElement;
     if (matting) {
       // Mặt phẳng đổ bóng dưới chai tự ẩn khi nền không có màu (xem onBeforeRender của scene trong viewer.js).
-      scene.background = null;
-      renderer.setClearColor(0xffffff, 1);
+      let bgRGB: [number, number, number] = [255, 255, 255];
+      if (bgVisible) {
+        scene.background = bgColor; // đúng như khung nhìn đang hiển thị
+        renderer.setClearColor(bgColor, 1);
+        const hex = bgColor.getHexString();
+        if (/^[0-9a-fA-F]{6}$/.test(hex)) bgRGB = [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+      } else {
+        scene.background = null;
+        renderer.setClearColor(0xffffff, 1);
+      }
       const color = pass();
+      // Lượt tạo mặt nạ: không được vẽ nền (nền Color của scene sẽ ghi đè màu xóa đen).
+      scene.background = null;
       const mask = createMaskMaterial(v);
       if (!mask) throw new Error("Không tạo được ảnh nền trong suốt.");
       const sc = scene as unknown as { overrideMaterial: unknown; environmentIntensity: number };
@@ -930,14 +960,14 @@ export async function renderToBlob(
         sc.overrideMaterial = mask;
         sc.environmentIntensity = 0; // không để phản chiếu môi trường làm lệch mặt nạ
         renderer.setClearColor(0x000000, 1);
-        result = cutoutCanvas(color, pass(), W, H);
+        result = cutoutCanvas(color, pass(), W, H, bgRGB);
       } finally {
         sc.overrideMaterial = prevOverride;
         sc.environmentIntensity = prevEnv;
         mask.dispose();
       }
     } else {
-      scene.background = bgColor;
+      scene.background = prevBg ?? bgColor; // giữ nguyên nền đang hiển thị (kể cả nền HDRI nếu có)
       renderer.setClearColor(bgColor, 1);
       result = pass();
     }
@@ -945,6 +975,7 @@ export async function renderToBlob(
   } finally {
     camera.clearViewOffset?.();
     if (prevRotate !== null) v.controls.autoRotate = prevRotate;
+    if (typeof prevTScale === "number") renderer.transmissionResolutionScale = prevTScale;
     renderer.setPixelRatio(prevRatio);
     renderer.setSize(cw, ch, false);
     camera.aspect = cw / ch;

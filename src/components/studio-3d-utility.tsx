@@ -1594,7 +1594,7 @@ export function Studio3DUtility() {
 
   const [exportSize, setExportSize] = useState<number>(2048);
   const [exportSamples, setExportSamples] = useState<number>(8);
-  const [exportTransparent, setExportTransparent] = useState(true);
+  const [exportTransparent, setExportTransparent] = useState(false); // mặc định xuất đúng như khung nhìn 3D (có nền)
   const [exporting, setExporting] = useState<"save" | "copy" | null>(null);
   const [sizeLimit, setSizeLimit] = useState(Infinity);
 
