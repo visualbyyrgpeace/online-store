@@ -1594,7 +1594,7 @@ export function Studio3DUtility() {
 
   const [exportSize, setExportSize] = useState<number>(2048);
   const [exportSamples, setExportSamples] = useState<number>(8);
-  const [exportTransparent, setExportTransparent] = useState(false);
+  const [exportTransparent, setExportTransparent] = useState(true);
   const [exporting, setExporting] = useState<"save" | "copy" | null>(null);
   const [sizeLimit, setSizeLimit] = useState(Infinity);
 
@@ -2669,41 +2669,84 @@ export function Studio3DUtility() {
     }
   };
 
-  /* ----- xem trước ảnh xuất ----- */
+  /* ----- xem trước ảnh xuất + kéo thả ----- */
 
+  // Bình thường chỉ dựng bản nhỏ cho nhẹ; khi trỏ / nhấn vào khung mới dựng bản đầy đủ để kéo hoặc chép.
   const previewDirty = useRef(true);
   const previewRun = useRef<() => Promise<void>>(async () => {});
   const previewPose = useRef("");
+  const previewBusy = useRef(false);
+  const previewUrl = useRef("");
+  const hqWanted = useRef(false);
+  const hqFile = useRef<File | null>(null);
+
+  const wantHq = () => {
+    hqWanted.current = true;
+    void previewRun.current();
+  };
+
+  const onPreviewDrag = (e: DragEvent<HTMLImageElement>) => {
+    const file = hqFile.current;
+    if (!file) {
+      e.preventDefault();
+      return;
+    }
+    e.dataTransfer.effectAllowed = "copy";
+    // Chrome / Edge: thả ra Desktop, thư mục hoặc ứng dụng khác sẽ thành file PNG.
+    e.dataTransfer.setData("DownloadURL", `image/png:${file.name}:${previewUrl.current}`);
+    e.dataTransfer.items.add(file); // thả vào trang web khác (Canva, Figma...)
+  };
+
   useEffect(() => {
     previewDirty.current = true; // mọi thay đổi cài đặt đều render lại component
     previewRun.current = async () => {
       const v = viewerRef.current;
       const host = hostRef.current;
       const col = bgColorRef.current;
-      if (!v || !host || !col || phase !== "ready" || exporting !== null || labelDialog || hoverRef.current || document.hidden) return;
-      const targets = [...document.querySelectorAll<HTMLCanvasElement>("canvas[data-export-preview]")].filter((c) => c.offsetParent !== null);
-      if (!targets.length) return;
+      if (previewBusy.current || !v || !host || !col || phase !== "ready" || exporting !== null || labelDialog || hoverRef.current || document.hidden) return;
+      const imgs = [...document.querySelectorAll<HTMLImageElement>("img[data-export-preview]")].filter((c) => c.offsetParent !== null);
+      if (!imgs.length) return;
       const pose = JSON.stringify([readPose(v), host.clientWidth, host.clientHeight]);
-      if (!previewDirty.current && pose === previewPose.current) return;
+      const changed = previewDirty.current || pose !== previewPose.current;
+      const hq = !changed && hqWanted.current && !hqFile.current;
+      if (!changed && !hq) return;
+      previewBusy.current = true;
       previewDirty.current = false;
       previewPose.current = pose;
-      const side = Math.round(Math.min(host.clientWidth, host.clientHeight) * frameScale);
-      const gridWas = v.grid?.visible ?? false;
-      if (v.grid) v.grid.visible = false;
-      // Phần dựng ảnh chạy đồng bộ; vẽ lại khung 3D ngay trong cùng tác vụ để không bị nháy.
-      const job = renderToBlob(v, host, PREVIEW_PX, exportTransparent || bgTransparent, col, !bgTransparent, 1, side);
-      if (v.grid) v.grid.visible = gridWas;
-      v.renderer.render(v.scene, v.camera);
-      try {
-        const bmp = await createImageBitmap(await job);
-        for (const c of targets) {
-          const ctx = c.getContext("2d");
-          ctx?.clearRect(0, 0, c.width, c.height);
-          ctx?.drawImage(bmp, 0, 0, c.width, c.height);
+      hqFile.current = null;
+      const setState = (text: string, ready: boolean) => {
+        for (const img of imgs) {
+          img.draggable = ready;
+          img.toggleAttribute("data-ready", ready);
+          const tag = img.parentElement?.querySelector("[data-export-state]");
+          if (tag) tag.textContent = text;
         }
-        bmp.close();
+      };
+      setState(hq ? "Đang chuẩn bị…" : "", false);
+      try {
+        if (hq) await new Promise((r) => requestAnimationFrame(() => r(null))); // cho chữ trạng thái kịp hiện
+        const side = Math.round(Math.min(host.clientWidth, host.clientHeight) * frameScale);
+        const gridWas = v.grid?.visible ?? false;
+        if (v.grid) v.grid.visible = false;
+        // Phần dựng ảnh chạy đồng bộ; vẽ lại khung 3D ngay trong cùng tác vụ để không bị nháy.
+        const job = renderToBlob(v, host, hq ? exportSize : PREVIEW_PX, exportTransparent || bgTransparent, col, !bgTransparent, hq ? exportSamples : 1, side);
+        if (v.grid) v.grid.visible = gridWas;
+        v.renderer.render(v.scene, v.camera);
+        const blob = await job;
+        // cài đặt đổi trong lúc dựng thì bỏ bản này, vòng sau dựng lại
+        if (hq && previewDirty.current) return setState("", false);
+        const url = URL.createObjectURL(blob);
+        for (const img of imgs) img.src = url;
+        if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+        previewUrl.current = url;
+        if (hq) hqFile.current = new File([blob], exportFileName(), { type: "image/png" });
+        setState(hq ? "Kéo ảnh ra ngoài được" : "", hq);
       } catch (e) {
         console.warn(e);
+        hqWanted.current = false;
+        setState("", false);
+      } finally {
+        previewBusy.current = false;
       }
     };
   });
@@ -2718,6 +2761,7 @@ export function Studio3DUtility() {
     return () => {
       alive = false;
       window.clearTimeout(timer);
+      if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
     };
   }, []);
 
@@ -3061,7 +3105,19 @@ export function Studio3DUtility() {
           className="relative aspect-square w-full overflow-hidden rounded-lg border border-slate-200"
           style={{ background: "repeating-conic-gradient(#e5e7eb 0% 25%, #fff 0% 50%) 0 0 / 16px 16px" }}
         >
-          <canvas data-export-preview width={PREVIEW_PX} height={PREVIEW_PX} role="img" aria-label="Xem trước ảnh xuất" className="h-full w-full" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            data-export-preview
+            alt=""
+            aria-label="Xem trước ảnh xuất, kéo để thả ảnh sang ứng dụng khác"
+            draggable={false}
+            className="h-full w-full object-contain data-[ready]:cursor-grab data-[ready]:active:cursor-grabbing"
+            onPointerEnter={wantHq}
+            onPointerDown={wantHq}
+            onPointerLeave={() => (hqWanted.current = false)}
+            onDragStart={onPreviewDrag}
+          />
+          <span data-export-state className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-md bg-white/80 px-1.5 py-0.5 text-[11px] text-slate-600 empty:hidden" />
           <span className="absolute bottom-1.5 right-1.5 rounded-md bg-white/80 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600">
             {exportSize} × {exportSize}
           </span>
