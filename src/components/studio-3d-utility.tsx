@@ -1594,6 +1594,7 @@ export function Studio3DUtility() {
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
 
   const [exportSize, setExportSize] = useState<number>(2048);
+  const [snap, setSnap] = useState<{ url: string; out: boolean } | null>(null);
   const [exportSamples, setExportSamples] = useState<number>(8);
   const [exportTransparent, setExportTransparent] = useState(false); // mặc định xuất đúng như khung nhìn 3D (có nền)
   const [exporting, setExporting] = useState<"save" | "copy" | null>(null);
@@ -1686,6 +1687,20 @@ export function Studio3DUtility() {
     }
   }, []);
 
+  // mẫu mới đã sẵn sàng: làm mờ dần ảnh chụp của mẫu cũ rồi gỡ đi
+  const snapUrl = snap?.url;
+  useEffect(() => {
+    if (!snapUrl || phase === "loading") return;
+    let raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(() => setSnap((s) => s && { ...s, out: true }));
+    });
+    const timer = window.setTimeout(() => setSnap(null), 500);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [phase, snapUrl]);
+
   /* ----- nạp một loại chai trong danh mục ----- */
 
   const loadModel = useCallback(
@@ -1706,6 +1721,23 @@ export function Studio3DUtility() {
         capFinishKeepRef.current = null;
         waterKeepRef.current = { touched: false, density: 0.5 };
         setActivePreset({});
+      }
+      // chụp lại khung đang hiển thị để che lúc đổi mẫu, tránh chớp trắng
+      const cur = viewerRef.current;
+      if (cur) {
+        try {
+          cur.renderer.render(cur.scene, cur.camera);
+          const url = cur.renderer.domElement.toDataURL("image/png");
+          const img = new Image();
+          img.src = url;
+          await img.decode();
+          if (token !== tokenRef.current) return;
+          setSnap({ url, out: false });
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          if (token !== tokenRef.current) return;
+        } catch {
+          /* không chụp được thì đổi mẫu như bình thường */
+        }
       }
       teardown();
       try {
@@ -3278,9 +3310,13 @@ export function Studio3DUtility() {
 
         {/* canvas của viewer được gắn vào đây; React không đặt phần tử con vào div này */}
         <div ref={hostRef} className="absolute inset-0" />
+        {snap && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={snap.url} alt="" aria-hidden="true" className={`pointer-events-none absolute inset-0 h-full w-full bg-white transition-opacity duration-[350ms] ease-out ${snap.out ? "opacity-0" : "opacity-100"}`} />
+        )}
         {ready && hoverLabel && <LabelOutline getViewer={getViewer} getMeshes={getLabelMeshes} />}
 
-        {ready && frameSide > 0 && (
+        {(ready || snap) && frameSide > 0 && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden="true">
             <div className="relative" style={{ width: frameSide, height: frameSide }}>
               <div className="absolute inset-0 border border-dashed border-white mix-blend-difference" />
@@ -3295,7 +3331,7 @@ export function Studio3DUtility() {
         )}
 
         {phase === "loading" && (
-          <div className="absolute inset-0 grid place-items-center bg-white/60 backdrop-blur-sm" role="status" aria-live="polite" aria-label="Đang tải">
+          <div className={`absolute inset-0 grid ${snap ? "items-end justify-items-center pb-6" : "place-items-center bg-white/60 backdrop-blur-sm"}`} role="status" aria-live="polite" aria-label="Đang tải">
             <div className="h-1 w-40 overflow-hidden rounded-full bg-slate-200">
               <div className="h-full w-1/3 animate-[studio-slide_1.1s_ease-in-out_infinite] rounded-full bg-black" />
             </div>
