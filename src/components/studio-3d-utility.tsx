@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
 import { StudioColorSwatch } from "@/components/studio-3d-color-picker";
 import {
   DEFAULT_ADJUST,
@@ -1708,7 +1708,6 @@ export function Studio3DUtility() {
       const token = ++tokenRef.current;
       setModelId(model.id);
       setError(null);
-      setPhase("loading");
       // nạp lại cùng một mẫu (ví dụ đổi HDRI): giữ các chỉnh vật liệu, màu nước, màu nắp đã làm
       const same = lastModelIdRef.current === model.id;
       const keepTunes = same
@@ -1733,12 +1732,14 @@ export function Studio3DUtility() {
           await img.decode();
           if (token !== tokenRef.current) return;
           setSnap({ url, out: false });
+          setPhase("loading");
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           if (token !== tokenRef.current) return;
         } catch {
           /* không chụp được thì đổi mẫu như bình thường */
         }
       }
+      setPhase("loading");
       teardown();
       try {
         if (!webglAvailable()) {
@@ -2072,7 +2073,7 @@ export function Studio3DUtility() {
     refreshPlain(id);
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const first = outline[0];
     if (phase !== "ready" || !first || selKey !== null) return;
     const id = first.matIds[0] ?? null;
@@ -3074,7 +3075,10 @@ export function Studio3DUtility() {
 
   /* ---------- giao diện ---------- */
 
-  const ready = phase === "ready";
+  // đang đổi mẫu: giữ nguyên giao diện của mẫu cũ (không ẩn / làm mờ nút) cho tới khi mẫu mới xong
+  const switching = phase === "loading" && snap !== null;
+  const ready = phase === "ready" || switching;
+  const busy = phase === "loading" && !switching;
   const active = adminModel && adminModel.id === modelId ? adminModel : STUDIO_MODELS.find((m) => m.id === modelId);
   const adminLoaded = studioAdmin && adminModel !== null && adminModel.id === modelId;
 
@@ -3330,6 +3334,8 @@ export function Studio3DUtility() {
           </span>
         )}
 
+        {switching && <div className="fixed inset-0 z-50 cursor-progress" aria-hidden="true" />}
+
         {phase === "loading" && (
           <div className={`absolute inset-0 grid ${snap ? "items-end justify-items-center pb-6" : "place-items-center bg-white/60 backdrop-blur-sm"}`} role="status" aria-live="polite" aria-label="Đang tải">
             <div className="h-1 w-40 overflow-hidden rounded-full bg-slate-200">
@@ -3413,9 +3419,9 @@ export function Studio3DUtility() {
                       <button
                         type="button"
                         aria-pressed={on}
-                        disabled={phase === "loading"}
+                        disabled={busy}
                         onClick={() => {
-                          if (on && ready) return;
+                          if (on && phase === "ready") return;
                           if (adminLoaded) snapshotAdmin(); // giữ các chỉnh đang làm để mở lại sau
                           void loadModel(m);
                         }}
@@ -3469,7 +3475,7 @@ export function Studio3DUtility() {
                 }}
               />
               <p className="text-[11px] leading-4 text-slate-500">Mở tệp .glb thô, chọn vật liệu cho từng phần ở Object, chỉnh xong thì xuất gói để đưa lên web. Chọn kèm config.json (nếu có) để mở lại gói đã xuất.</p>
-              <button type="button" disabled={adminBusy || phase === "loading"} onClick={() => adminFileInput.current?.click()} className={B_BTN}>
+              <button type="button" disabled={adminBusy || busy} onClick={() => adminFileInput.current?.click()} className={B_BTN}>
                 {adminInfo ? "Nhập tệp GLB khác" : "Chọn tệp .glb"}
               </button>
               {adminInfo && adminModel && (
@@ -3477,7 +3483,7 @@ export function Studio3DUtility() {
                   {!adminLoaded && (
                     <button
                       type="button"
-                      disabled={adminBusy || phase === "loading"}
+                      disabled={adminBusy || busy}
                       onClick={() => {
                         const a = adminRef.current;
                         if (a) void loadAdmin(a);
@@ -3532,7 +3538,7 @@ export function Studio3DUtility() {
                               aria-label={k === "labelMesh" ? "Mesh nhãn" : "Mesh nắp"}
                               className={B_INPUT}
                               value={cur2}
-                              disabled={adminBusy || phase === "loading"}
+                              disabled={adminBusy || busy}
                               onChange={(e) => void commitAdmin({ [k]: e.target.value })}
                             >
                               <option value="">(không có)</option>
@@ -3573,7 +3579,7 @@ export function Studio3DUtility() {
                       <p className="text-[11px] leading-4 text-slate-500">Khung UV (SVG) sẽ nằm trong gói zip (uv.svg) và hiện đè lên khung Căn nhãn cho mọi người dùng chai này.</p>
                       <p className="text-[11px] leading-4 text-slate-500">Muốn có bảng Thân (Body) hoặc Nước (Water): chọn phần đó trong Object, mở tab Vật liệu rồi chọn &quot;Vật liệu&quot; là Nhựa / Kính / Nước.</p>
                       {adminInfo.sizeMb > 25 && <p className="text-[11px] leading-4 text-slate-500">Tệp nặng hơn 25 MB: web sẽ tải chậm. Nên giảm kích thước ảnh nhúng hoặc số mặt.</p>}
-                      <button type="button" disabled={adminBusy || phase === "loading"} onClick={() => void exportAdmin()} className="inline-flex h-7 w-full items-center justify-center rounded-[5px] bg-black px-2 text-[12px] font-medium text-white transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-40">
+                      <button type="button" disabled={adminBusy || busy} onClick={() => void exportAdmin()} className="inline-flex h-7 w-full items-center justify-center rounded-[5px] bg-black px-2 text-[12px] font-medium text-white transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-40">
                         {adminBusy ? "Đang xử lý..." : "Xuất gói chai (.zip)"}
                       </button>
                     </>
