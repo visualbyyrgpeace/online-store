@@ -144,7 +144,8 @@ const MAX = 1000;
 const F_MIN = 5; // khung UV nhỏ nhất (% cạnh ảnh)
 const SNAP_PX = 6;
 const PREVIEW_PX = 384; // ảnh xem trước ở cột trái
-const LABEL_OUT_PX = 3072; // cạnh dài của ảnh nhãn xuất ra làm texture
+const LABEL_OUT_MAX = 8192; // cạnh dài tối đa của ảnh nhãn xuất ra làm texture (còn bị giới hạn bởi GPU)
+const LABEL_OUT_MIN = 1024;
 
 /** Cạnh trong khung: ảnh nằm gọn trong khung, giữ tỉ lệ, căn giữa. */
 function fitRect(frameAspect: number, imgAspect: number, mode: "contain" | "cover" | "stretch"): LabelRect {
@@ -156,10 +157,27 @@ function fitRect(frameAspect: number, imgAspect: number, mode: "contain" | "cove
   return { x: (100 - w) / 2, y: (100 - h) / 2, w, h };
 }
 
-/** Vẽ ảnh vào khung UV theo vị trí đã căn → canvas dùng làm texture của nhãn. */
-function composeLabel(src: HTMLCanvasElement, frameAspect: number, r: LabelRect, bg: string, longSide = LABEL_OUT_PX): HTMLCanvasElement {
-  const W = frameAspect >= 1 ? longSide : Math.round(longSide * frameAspect);
-  const H = frameAspect >= 1 ? Math.round(longSide / frameAspect) : longSide;
+/**
+ * Vẽ ảnh vào khung UV theo vị trí đã căn → canvas dùng làm texture của nhãn.
+ * Kích thước texture được tính theo độ phân giải của ảnh gốc: phần ảnh nằm trong khung UV được giữ
+ * ~1 điểm ảnh gốc = 1 điểm ảnh texture (không làm mờ), chỉ thu nhỏ khi vượt giới hạn maxSide (GPU).
+ */
+function composeLabel(src: HTMLCanvasElement, frameAspect: number, r: LabelRect, bg: string, maxSide = LABEL_OUT_MAX): HTMLCanvasElement {
+  const limit = Math.max(LABEL_OUT_MIN, Math.min(LABEL_OUT_MAX, Math.floor(maxSide)));
+  // Số điểm ảnh texture cần để mỗi điểm ảnh gốc có ít nhất 1 điểm: xét cả chiều rộng lẫn chiều cao.
+  const needW = Math.max((src.width * 100) / r.w, ((src.height * 100) / r.h) * frameAspect);
+  let W = Math.max(1, Math.round(needW));
+  let H = Math.max(1, Math.round(W / frameAspect));
+  const longest = Math.max(W, H);
+  if (longest > limit) {
+    const k = limit / longest;
+    W = Math.max(1, Math.round(W * k));
+    H = Math.max(1, Math.round(H * k));
+  } else if (longest < LABEL_OUT_MIN) {
+    const k = LABEL_OUT_MIN / longest;
+    W = Math.round(W * k);
+    H = Math.round(H * k);
+  }
   const c = document.createElement("canvas");
   c.width = W;
   c.height = H;
@@ -2397,7 +2415,8 @@ export function Studio3DUtility() {
 
   const confirmLabelDialog = () => {
     if (!pending) return;
-    const composed = composeLabel(pending.canvas, dialogAspect, placement, frameBg);
+    const gpuMax = viewerRef.current?.renderer.capabilities.maxTextureSize ?? 4096;
+    const composed = composeLabel(pending.canvas, dialogAspect, placement, frameBg, gpuMax);
     if (applyLabelCanvas(composed)) {
       labelSession.current = { canvas: pending.canvas, url: pending.url, name: pending.name, placement, bg: frameBg };
       say("Đã thay nhãn chai.");

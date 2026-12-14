@@ -9,6 +9,10 @@ export const VIEWER_SRC = `${BASE}/3d-studio/viewer.js?v=4`;
 
 export const MAX_TEXTURE_PX = 2048;
 
+/** Ảnh nhãn tải lên được giữ ở độ phân giải gốc, chỉ giới hạn để canvas không vượt sức trình duyệt. */
+export const SOURCE_MAX_PX = 8192; // cạnh dài tối đa
+const SOURCE_MAX_AREA = 64_000_000; // tổng số điểm ảnh tối đa (~8000x8000)
+
 /** Cạnh dài tối đa (px) của khung vẽ khi siêu lấy mẫu lúc xuất ảnh. */
 const SUPERSAMPLE_MAX_PX = 4096;
 
@@ -544,7 +548,11 @@ export function resetWater(store: PartStore) {
 export type ImageAdjust = { zoom: number; shiftX: number; shiftY: number; rotate: number; flip: boolean };
 export const DEFAULT_ADJUST: ImageAdjust = { zoom: 1, shiftX: 0, shiftY: 0, rotate: 0, flip: false };
 
-/** Đọc ảnh, tự thu nhỏ về tối đa 2048 px cạnh dài. Trả về canvas (giữ chất lượng, không nhòe). */
+/**
+ * Đọc ảnh và GIỮ độ phân giải gốc (chỉ thu nhỏ khi vượt SOURCE_MAX_PX / SOURCE_MAX_AREA để trình duyệt
+ * không hết bộ nhớ). Ảnh nhỏ hơn giới hạn được giữ nguyên từng điểm ảnh, không vẽ lại qua bước làm mờ.
+ * Trả về canvas.
+ */
 export async function prepareImage(file: File): Promise<HTMLCanvasElement> {
   let bitmap: ImageBitmap;
   try {
@@ -553,17 +561,22 @@ export async function prepareImage(file: File): Promise<HTMLCanvasElement> {
     throw new Error("Không đọc được ảnh này. Hãy thử ảnh PNG hoặc JPG khác.");
   }
   try {
-    const scale = Math.min(1, MAX_TEXTURE_PX / Math.max(bitmap.width, bitmap.height));
-    const w = Math.max(1, Math.round(bitmap.width * scale));
-    const h = Math.max(1, Math.round(bitmap.height * scale));
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Trình duyệt không xử lý được ảnh.");
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(bitmap, 0, 0, w, h);
-    return canvas;
+    let scale = Math.min(1, SOURCE_MAX_PX / Math.max(bitmap.width, bitmap.height), Math.sqrt(SOURCE_MAX_AREA / (bitmap.width * bitmap.height)));
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const w = Math.max(1, Math.round(bitmap.width * scale));
+      const h = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(bitmap, 0, 0, w, h);
+        return canvas;
+      }
+      scale *= 0.7; // thiết bị không cấp đủ bộ nhớ canvas → thử nhỏ hơn
+    }
+    throw new Error("Trình duyệt không xử lý được ảnh.");
   } finally {
     bitmap.close();
   }
