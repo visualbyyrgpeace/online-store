@@ -126,24 +126,27 @@ const btnPrimary =
 
 /* ===== KHUNG CĂN ẢNH NHÃN (gộp từ studio-3d-label-placer) ===== */
 /**
- * KHUNG CĂN ẢNH NHÃN (UV) của 3D Studio.
+ * KHUNG CĂN NHÃN của 3D Studio.
  *
- * Khung "KHUNG NHÃN" ở giữa = toàn bộ vùng UV của nhãn chai (đúng tỉ lệ). Ảnh thiết kế nằm trong
- * một hộp chọn: kéo thân (hoặc bất kỳ chỗ nào) để di chuyển, kéo 4 cạnh / 4 góc để kéo dãn TỰ DO
- * từng chiều (bật "Giữ tỉ lệ" nếu cần), hai ngón / lăn chuột để zoom. Có thể kéo ra ngoài khung
- * (phần ngoài hiện mờ và sẽ bị cắt). Toạ độ tính theo % của khung UV, giống các ô X / Y / Rộng / Cao.
+ * Ảnh nhãn đã tải lên được CỐ ĐỊNH ở giữa vùng làm việc (không kéo, không giãn). Thứ được kéo là
+ * KHUNG UV (khung "KHUNG NHÃN" có hình UV bên trong): kéo thân để dời, kéo góc để đổi cỡ giữ nguyên
+ * tỉ lệ khung, kéo cạnh để chỉnh riêng từng chiều, hai ngón / lăn chuột để phóng to thu nhỏ.
+ * Phần ảnh nằm trong khung UV là phần được in lên chai. Chỉ còn nút "Vừa vặn" = khung UV khít đúng
+ * mép ảnh nhãn.
+ *
+ * Bên trong, vị trí khung được đổi qua lại với LabelRect (vị trí ảnh trong khung UV, đơn vị % khung)
+ * nên phần xuất texture / lưu phiên không phải đổi gì.
  */
 type LabelRect = { x: number; y: number; w: number; h: number };
 type Handle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
-const MIN = 1; // kích thước nhỏ nhất (% khung)
+const MIN = 1; // kích thước nhỏ nhất của ảnh trong khung (% khung)
 const MAX = 1000;
+const F_MIN = 5; // khung UV nhỏ nhất (% cạnh ảnh)
+const F_MAX = 1000 / 1; // khung UV lớn nhất (% cạnh ảnh)
 const SNAP_PX = 6;
 const PREVIEW_PX = 384; // ảnh xem trước ở cột trái
 const LABEL_OUT_PX = 3072; // cạnh dài của ảnh nhãn xuất ra làm texture
-
-const round1 = (n: number) => Math.round(n * 10) / 10;
-const fmtPct = (n: number) => round1(n).toFixed(1).replace(".", ",");
 
 /** Cạnh trong khung: ảnh nằm gọn trong khung, giữ tỉ lệ, căn giữa. */
 function fitRect(frameAspect: number, imgAspect: number, mode: "contain" | "cover" | "stretch"): LabelRect {
@@ -174,44 +177,43 @@ function composeLabel(src: HTMLCanvasElement, frameAspect: number, r: LabelRect,
 
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 
-/** Phóng to / thu nhỏ quanh một điểm (toạ độ % khung): điểm đó đứng yên trên màn hình. */
-function scaleAround(r: LabelRect, k: number, cx: number, cy: number): LabelRect {
-  const kk = clamp(k, Math.max(MIN / r.w, MIN / r.h), Math.min(MAX / r.w, MAX / r.h));
-  return { x: cx - (cx - r.x) * kk, y: cy - (cy - r.y) * kk, w: r.w * kk, h: r.h * kk };
+/** Vị trí ảnh trong khung UV (LabelRect) → vị trí khung UV trên ảnh (% cạnh ảnh). */
+function rectToFrame(r: LabelRect): LabelRect {
+  const w = 10000 / r.w;
+  const h = 10000 / r.h;
+  return { x: (-r.x * w) / 100, y: (-r.y * h) / 100, w, h };
 }
 
-/**
- * Kéo một điểm / cạnh để đổi kích thước. Mặc định kéo TỰ DO từng chiều (không giữ tỉ lệ);
- * keep = giữ tỉ lệ, center = co giãn đối xứng quanh tâm.
- */
-function resize(id: Handle, r0: LabelRect, dx: number, dy: number, keep: boolean, center: boolean): LabelRect {
+/** Ngược lại: vị trí khung UV trên ảnh → vị trí ảnh trong khung UV. */
+function frameToRect(f: LabelRect): LabelRect {
+  const w = 10000 / f.w;
+  const h = 10000 / f.h;
+  return { x: (-f.x * w) / 100, y: (-f.y * h) / 100, w: clamp(w, MIN, MAX), h: clamp(h, MIN, MAX) };
+}
+
+/** Phóng to / thu nhỏ khung quanh một điểm (% ảnh): điểm đó đứng yên trên màn hình. */
+function scaleFrame(f: LabelRect, k: number, cx: number, cy: number): LabelRect {
+  const kk = clamp(k, Math.max(F_MIN / f.w, F_MIN / f.h), Math.min(F_MAX / f.w, F_MAX / f.h));
+  return { x: cx - (cx - f.x) * kk, y: cy - (cy - f.y) * kk, w: f.w * kk, h: f.h * kk };
+}
+
+/** Kéo điểm / cạnh của khung UV. Góc: giữ tỉ lệ khung (theo màn hình). Cạnh: đổi riêng một chiều. */
+function resizeFrame(id: Handle, f0: LabelRect, dx: number, dy: number, keepRatio: number | null): LabelRect {
   const sx = id.includes("e") ? 1 : id.includes("w") ? -1 : 0;
   const sy = id.includes("s") ? 1 : id.includes("n") ? -1 : 0;
-  const m = center ? 2 : 1;
-  let w = clamp(r0.w + sx * dx * m, MIN, MAX);
-  let h = clamp(r0.h + sy * dy * m, MIN, MAX);
-  if (keep) {
-    const r = r0.w / r0.h;
-    if (sx && sy) {
-      const s = Math.max(w / r0.w, h / r0.h);
-      w = r0.w * s;
-      h = r0.h * s;
-    } else if (sx) h = w / r;
-    else w = h * r;
-    if (w < MIN) {
-      w = MIN;
-      h = w / r;
-    }
-    if (h < MIN) {
-      h = MIN;
-      w = h * r;
-    }
-    const over = Math.max(w / MAX, h / MAX, 1);
-    w /= over;
-    h /= over;
+  let w = clamp(f0.w + sx * dx, F_MIN, F_MAX);
+  let h = clamp(f0.h + sy * dy, F_MIN, F_MAX);
+  if (keepRatio && sx && sy) {
+    // keepRatio = rộng / cao của khung tính theo pixel màn hình; f.w / f.h theo % ảnh → quy đổi ở nơi gọi
+    const s = Math.max(w / f0.w, h / f0.h);
+    w = clamp(f0.w * s, F_MIN, F_MAX);
+    h = clamp(f0.h * s, F_MIN, F_MAX);
+    const s2 = Math.min(w / f0.w, h / f0.h);
+    w = f0.w * s2;
+    h = f0.h * s2;
   }
-  const x = center ? r0.x + (r0.w - w) / 2 : sx < 0 ? r0.x + r0.w - w : sx > 0 ? r0.x : r0.x + (r0.w - w) / 2;
-  const y = center ? r0.y + (r0.h - h) / 2 : sy < 0 ? r0.y + r0.h - h : sy > 0 ? r0.y : r0.y + (r0.h - h) / 2;
+  const x = sx < 0 ? f0.x + f0.w - w : sx > 0 ? f0.x : f0.x + (f0.w - w) / 2;
+  const y = sy < 0 ? f0.y + f0.h - h : sy > 0 ? f0.y : f0.y + (f0.h - h) / 2;
   return { x, y, w, h };
 }
 
@@ -222,41 +224,12 @@ const HANDLES: { id: Handle; left: string; top: string; cursor: string }[] = [
   { id: "sw", left: "0%", top: "100%", cursor: "nesw-resize" },
 ];
 
-function NumField({ label, value, onCommit }: { label: string; value: number; onCommit: (n: number) => void }) {
-  const [txt, setTxt] = useState(fmtPct(value));
-  const focus = useRef(false);
-  useEffect(() => {
-    if (!focus.current) setTxt(fmtPct(value));
-  }, [value]);
-  return (
-    <label className="flex h-10 min-w-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white pl-2.5 pr-2 text-xs font-medium text-slate-500 focus-within:border-slate-900">
-      <span className="shrink-0">{label}</span>
-      <input
-        inputMode="decimal"
-        value={txt}
-        onFocus={() => (focus.current = true)}
-        onBlur={() => {
-          focus.current = false;
-          setTxt(fmtPct(value));
-        }}
-        onChange={(e) => {
-          setTxt(e.target.value);
-          const n = parseFloat(e.target.value.replace(",", "."));
-          if (Number.isFinite(n)) onCommit(n);
-        }}
-        className="min-w-0 flex-1 bg-transparent text-right text-sm font-normal text-slate-900 outline-none"
-      />
-    </label>
-  );
-}
-
 const chip =
-  "inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-800 transition hover:border-slate-900";
-const chipOn = "inline-flex h-10 items-center justify-center rounded-xl border border-black bg-black px-3.5 text-sm font-medium text-white transition";
+  "inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-800 transition hover:border-slate-900";
 
 type Gesture =
-  | { kind: "drag"; mode: "move" | Handle; sx: number; sy: number; r0: LabelRect }
-  | { kind: "pinch"; d0: number; mx0: number; my0: number; r0: LabelRect };
+  | { kind: "drag"; mode: "move" | Handle; sx: number; sy: number; f0: LabelRect }
+  | { kind: "pinch"; d0: number; mx0: number; my0: number; f0: LabelRect };
 
 function LabelPlacer({
   aspect,
@@ -269,27 +242,27 @@ function LabelPlacer({
   onBg,
   uv,
 }: {
-  uv: string | null; // khung UV (SVG) hiển thị đè lên, chỉ để canh, không in lên chai
+  uv: string | null; // khung UV (SVG) hiển thị trong khung, chỉ để canh, không in lên chai
   aspect: number; // rộng / cao của khung UV
   src: string;
   imgW: number;
   imgH: number;
-  rect: LabelRect;
+  rect: LabelRect; // vị trí ảnh trong khung UV (giữ nguyên định dạng cũ)
   onChange: (r: LabelRect) => void;
   bg: string;
   onBg: (hex: string) => void;
 }) {
+  void aspect;
   const stage = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const pts = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<Gesture | null>(null);
-  const rectRef = useRef(rect);
-  const [lock, setLock] = useState(false); // mặc định kéo giãn TỰ DO
-  const [snapOn, setSnapOn] = useState(true);
+  const frameRef = useRef<LabelRect>(rectToFrame(rect));
   const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] });
 
+  const frame = rectToFrame(rect);
   useEffect(() => {
-    rectRef.current = rect;
+    frameRef.current = frame;
   });
 
   useEffect(() => {
@@ -303,22 +276,26 @@ function LabelPlacer({
     return () => ro.disconnect();
   }, []);
 
-  // Khung UV chiếm gần hết vùng làm việc; phần còn lại xung quanh dùng để kéo ảnh tràn ra ngoài.
-  const pad = clamp(Math.min(box.w, box.h) * 0.1, 14, 44);
-  const frameW = Math.max(1, Math.min(box.w - 2 * pad, (box.h - 2 * pad) * aspect));
-  const frameH = frameW / aspect;
-  const frameL = (box.w - frameW) / 2;
-  const frameT = (box.h - frameH) / 2;
+  // Ảnh nhãn cố định, vừa khít vùng làm việc (chừa một viền nhỏ để khung UV có chỗ kéo ra ngoài).
+  const pad = clamp(Math.min(box.w, box.h) * 0.06, 10, 36);
+  const imgAspect = imgW / imgH;
+  const iW = Math.max(1, Math.min(box.w - 2 * pad, (box.h - 2 * pad) * imgAspect));
+  const iH = iW / imgAspect;
+  const iL = (box.w - iW) / 2;
+  const iT = (box.h - iH) / 2;
   const ready = box.w > 0 && box.h > 0;
 
-  const imgAspect = imgW / imgH;
-  const pxW = (rect.w / 100) * frameW;
-  const pxH = (rect.h / 100) * frameH;
-  const boxPx = { left: frameL + (rect.x / 100) * frameW, top: frameT + (rect.y / 100) * frameH, width: pxW, height: pxH };
-  const inFrame = { left: `${rect.x}%`, top: `${rect.y}%`, width: `${rect.w}%`, height: `${rect.h}%` };
+  const fBox = {
+    left: iL + (frame.x / 100) * iW,
+    top: iT + (frame.y / 100) * iH,
+    width: (frame.w / 100) * iW,
+    height: (frame.h / 100) * iH,
+  };
 
+  const commit = (f: LabelRect) => onChange(frameToRect(f));
+
+  /** Hít cạnh trái / giữa / phải của khung vào mép / giữa ảnh (0 / 50 / 100). */
   const snapAxis = (start: number, size: number, thresh: number, guideList: number[]) => {
-    // khớp cạnh trái/giữa/phải với 0 / 50 / 100
     let best = { d: thresh + 1, shift: 0, at: 0 };
     for (const target of [0, 50, 100]) {
       for (const pos of [start, start + size / 2, start + size]) {
@@ -351,7 +328,7 @@ function LabelPlacer({
       d0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
       mx0: (a.x + b.x) / 2,
       my0: (a.y + b.y) / 2,
-      r0: rectRef.current,
+      f0: frameRef.current,
     };
   };
 
@@ -362,7 +339,7 @@ function LabelPlacer({
     stage.current?.focus({ preventScroll: true });
     if (pts.current.size === 1) {
       const h = (e.target as HTMLElement).closest("[data-h]")?.getAttribute("data-h") ?? "move";
-      gesture.current = { kind: "drag", mode: h as "move" | Handle, sx: e.clientX, sy: e.clientY, r0: rectRef.current };
+      gesture.current = { kind: "drag", mode: h as "move" | Handle, sx: e.clientX, sy: e.clientY, f0: frameRef.current };
     } else if (pts.current.size === 2) {
       startPinch();
     }
@@ -382,51 +359,50 @@ function LabelPlacer({
       const k = Math.hypot(p.x - q.x, p.y - q.y) / g.d0;
       const mx = (p.x + q.x) / 2;
       const my = (p.y + q.y) / 2;
-      const cx = ((g.mx0 - b.left - frameL) / frameW) * 100;
-      const cy = ((g.my0 - b.top - frameT) / frameH) * 100;
-      const r = scaleAround(g.r0, k, cx, cy);
-      onChange({ ...r, x: r.x + ((mx - g.mx0) / frameW) * 100, y: r.y + ((my - g.my0) / frameH) * 100 });
+      const cx = ((g.mx0 - b.left - iL) / iW) * 100;
+      const cy = ((g.my0 - b.top - iT) / iH) * 100;
+      const f = scaleFrame(g.f0, k, cx, cy);
+      commit({ ...f, x: f.x + ((mx - g.mx0) / iW) * 100, y: f.y + ((my - g.my0) / iH) * 100 });
       return;
     }
 
-    const dx = ((e.clientX - g.sx) / frameW) * 100;
-    const dy = ((e.clientY - g.sy) / frameH) * 100;
-    const thX = (SNAP_PX / frameW) * 100;
-    const thY = (SNAP_PX / frameH) * 100;
-    const snap = e.altKey ? !snapOn : snapOn;
+    const dx = ((e.clientX - g.sx) / iW) * 100;
+    const dy = ((e.clientY - g.sy) / iH) * 100;
+    const thX = (SNAP_PX / iW) * 100;
+    const thY = (SNAP_PX / iH) * 100;
+    const snap = !e.altKey; // giữ Alt để tắt hít
     const gv: number[] = [];
     const gh: number[] = [];
     if (g.mode === "move") {
-      let x = g.r0.x + dx;
-      let y = g.r0.y + dy;
+      let x = g.f0.x + dx;
+      let y = g.f0.y + dy;
       if (snap) {
-        x = snapAxis(x, g.r0.w, thX, gv);
-        y = snapAxis(y, g.r0.h, thY, gh);
+        x = snapAxis(x, g.f0.w, thX, gv);
+        y = snapAxis(y, g.f0.h, thY, gh);
       }
       setGuides({ v: gv, h: gh });
-      onChange({ ...g.r0, x, y });
+      commit({ ...g.f0, x, y });
     } else {
-      const keep = e.shiftKey ? !lock : lock;
-      let r = resize(g.mode, g.r0, dx, dy, keep, false);
-      if (snap && !keep) {
-        // cạnh đang kéo hít vào mép / giữa khung → dễ kéo vừa khít khung
+      const corner = g.mode.length === 2;
+      let f = resizeFrame(g.mode, g.f0, dx, dy, corner ? 1 : null);
+      if (snap && !corner) {
         if (g.mode.includes("e")) {
-          const right = snapEdge(r.x + r.w, thX, gv);
-          r = { ...r, w: Math.max(MIN, right - r.x) };
+          const right = snapEdge(f.x + f.w, thX, gv);
+          f = { ...f, w: Math.max(F_MIN, right - f.x) };
         } else if (g.mode.includes("w")) {
-          const left = snapEdge(r.x, thX, gv);
-          r = { ...r, w: Math.max(MIN, r.x + r.w - left), x: left };
+          const left = snapEdge(f.x, thX, gv);
+          f = { ...f, w: Math.max(F_MIN, f.x + f.w - left), x: left };
         }
         if (g.mode.includes("s")) {
-          const bottom = snapEdge(r.y + r.h, thY, gh);
-          r = { ...r, h: Math.max(MIN, bottom - r.y) };
+          const bottom = snapEdge(f.y + f.h, thY, gh);
+          f = { ...f, h: Math.max(F_MIN, bottom - f.y) };
         } else if (g.mode.includes("n")) {
-          const top = snapEdge(r.y, thY, gh);
-          r = { ...r, h: Math.max(MIN, r.y + r.h - top), y: top };
+          const top = snapEdge(f.y, thY, gh);
+          f = { ...f, h: Math.max(F_MIN, f.y + f.h - top), y: top };
         }
       }
       setGuides({ v: gv, h: gh });
-      onChange(r);
+      commit(f);
     }
   };
 
@@ -437,16 +413,16 @@ function LabelPlacer({
     if (n === 0) gesture.current = null;
     else if (n === 1) {
       const p = [...pts.current.values()][0]!;
-      gesture.current = { kind: "drag", mode: "move", sx: p.x, sy: p.y, r0: rectRef.current };
+      gesture.current = { kind: "drag", mode: "move", sx: p.x, sy: p.y, f0: frameRef.current };
     } else startPinch();
   };
 
   const onWheel = (e: ReactWheelEvent) => {
     const b = stage.current?.getBoundingClientRect();
     if (!b) return;
-    const cx = ((e.clientX - b.left - frameL) / frameW) * 100;
-    const cy = ((e.clientY - b.top - frameT) / frameH) * 100;
-    onChange(scaleAround(rect, Math.exp(-e.deltaY * 0.0015), cx, cy));
+    const cx = ((e.clientX - b.left - iL) / iW) * 100;
+    const cy = ((e.clientY - b.top - iT) / iH) * 100;
+    commit(scaleFrame(frame, Math.exp(e.deltaY * 0.0015), cx, cy));
   };
 
   const onKey = (e: ReactKeyboardEvent) => {
@@ -455,76 +431,67 @@ function LabelPlacer({
     const m = map[e.key];
     if (!m) return;
     e.preventDefault();
-    onChange({ ...rect, x: rect.x + m[0], y: rect.y + m[1] });
-  };
-
-  const setW = (w: number) => {
-    const nw = clamp(w, MIN, MAX);
-    onChange(lock ? { ...rect, w: nw, h: nw / (rect.w / rect.h) } : { ...rect, w: nw });
-  };
-  const setH = (h: number) => {
-    const nh = clamp(h, MIN, MAX);
-    onChange(lock ? { ...rect, h: nh, w: nh * (rect.w / rect.h) } : { ...rect, h: nh });
+    commit({ ...frame, x: frame.x + m[0], y: frame.y + m[1] });
   };
 
   const dot = "block border-2 border-blue-500 bg-white shadow";
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
+    <div className="relative h-full min-h-0">
       <div
         ref={stage}
         tabIndex={0}
         role="application"
-        aria-label="Căn ảnh nhãn: kéo để di chuyển, kéo các điểm để kéo dãn, hai ngón để phóng to thu nhỏ, phím mũi tên để nhích"
+        aria-label="Căn nhãn: ảnh nhãn đứng yên, kéo khung UV để khớp với nhãn, kéo các điểm để đổi cỡ, hai ngón hoặc lăn chuột để phóng to thu nhỏ, phím mũi tên để nhích"
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerCancel={onUp}
         onWheel={onWheel}
         onKeyDown={onKey}
-        className="relative min-h-[220px] flex-1 cursor-move touch-none select-none overflow-hidden rounded-2xl bg-slate-300/70 outline-none"
+        className="relative h-full min-h-[240px] w-full cursor-move touch-none select-none overflow-hidden rounded-2xl bg-slate-200 outline-none"
       >
         {ready && (
           <>
-            {/* phần ảnh nằm ngoài khung: hiện mờ */}
+            {/* ảnh nhãn: cố định */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt="" draggable={false} style={{ ...boxPx, opacity: 0.35 }} className="pointer-events-none absolute max-w-none object-fill" />
+            <img src={src} alt="Ảnh nhãn" draggable={false} style={{ left: iL, top: iT, width: iW, height: iH }} className="pointer-events-none absolute max-w-none object-fill" />
 
-            {/* KHUNG NHÃN (UV): chỉ phần trong khung này được in lên chai */}
+            {/* KHUNG UV: phần nằm trong khung được in lên chai, phần ngoài khung bị làm mờ */}
             <div
-              className="pointer-events-none absolute overflow-hidden rounded-[3px] shadow-[0_0_0_2px_rgba(15,23,42,0.55),0_0_0_9999px_rgba(15,23,42,0.08)]"
-              style={{ left: frameL, top: frameT, width: frameW, height: frameH, background: bg }}
+              className="pointer-events-none absolute overflow-hidden rounded-[2px] shadow-[0_0_0_2px_#3b82f6,0_0_0_9999px_rgba(15,23,42,0.45)]"
+              style={fBox}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt="Ảnh nhãn" draggable={false} style={inFrame} className="absolute max-w-none object-fill" />
               {uv ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={uv} alt="" draggable={false} className="absolute inset-0 h-full w-full max-w-none object-fill" />
               ) : (
                 <>
-                  <div className="absolute inset-y-0 left-1/2 w-px bg-sky-500/30" />
-                  <div className="absolute inset-x-0 top-1/2 h-px bg-sky-500/30" />
+                  <div className="absolute inset-y-0 left-1/2 w-px bg-sky-500/40" />
+                  <div className="absolute inset-x-0 top-1/2 h-px bg-sky-500/40" />
                 </>
               )}
-              {guides.v.map((g) => (
-                <div key={`v${g}`} className="absolute inset-y-0 w-px bg-fuchsia-500" style={{ left: `${g}%` }} />
-              ))}
-              {guides.h.map((g) => (
-                <div key={`h${g}`} className="absolute inset-x-0 h-px bg-fuchsia-500" style={{ top: `${g}%` }} />
-              ))}
             </div>
-            <span className="pointer-events-none absolute rounded-md bg-slate-900/70 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white" style={{ left: frameL + 6, top: Math.max(4, frameT - 22) }}>
-              KHUNG NHÃN
+
+            {/* đường gióng khi hít vào mép / giữa ảnh */}
+            {guides.v.map((g) => (
+              <div key={`v${g}`} className="pointer-events-none absolute inset-y-0 w-px bg-fuchsia-500" style={{ left: iL + (g / 100) * iW }} />
+            ))}
+            {guides.h.map((g) => (
+              <div key={`h${g}`} className="pointer-events-none absolute inset-x-0 h-px bg-fuchsia-500" style={{ top: iT + (g / 100) * iH }} />
+            ))}
+
+            <span className="pointer-events-none absolute rounded-md bg-blue-600 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white" style={{ left: fBox.left + 6, top: Math.max(4, fBox.top - 22) }}>
+              KHUNG UV
             </span>
 
-            {/* hộp ảnh + điểm kéo */}
-            <div data-h="move" className="absolute border border-blue-500" style={boxPx}>
-              {/* cạnh: dải kéo dài suốt cạnh, vùng chạm 28px */}
+            {/* khung UV: vùng kéo + điểm kéo */}
+            <div data-h="move" className="absolute" style={fBox}>
               {(["n", "s"] as const).map((id) => (
                 <div
                   key={id}
                   data-h={id}
-                  style={{ left: "50%", top: id === "n" ? "0%" : "100%", width: Math.max(28, pxW - 56), height: 28, cursor: "ns-resize" }}
+                  style={{ left: "50%", top: id === "n" ? "0%" : "100%", width: Math.max(28, fBox.width - 56), height: 28, cursor: "ns-resize" }}
                   className="absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center"
                 >
                   <span className={`${dot} h-2 w-6 rounded-full`} />
@@ -534,13 +501,12 @@ function LabelPlacer({
                 <div
                   key={id}
                   data-h={id}
-                  style={{ top: "50%", left: id === "w" ? "0%" : "100%", height: Math.max(28, pxH - 56), width: 28, cursor: "ew-resize" }}
+                  style={{ top: "50%", left: id === "w" ? "0%" : "100%", height: Math.max(28, fBox.height - 56), width: 28, cursor: "ew-resize" }}
                   className="absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center"
                 >
                   <span className={`${dot} h-6 w-2 rounded-full`} />
                 </div>
               ))}
-              {/* góc: vùng chạm 40px */}
               {HANDLES.map((h) => (
                 <div
                   key={h.id}
@@ -554,40 +520,18 @@ function LabelPlacer({
             </div>
           </>
         )}
-      </div>
 
-      <div className="grid grid-cols-4 gap-2">
-        <NumField label="X" value={rect.x} onCommit={(x) => onChange({ ...rect, x })} />
-        <NumField label="Y" value={rect.y} onCommit={(y) => onChange({ ...rect, y })} />
-        <NumField label="Rộng" value={rect.w} onCommit={setW} />
-        <NumField label="Cao" value={rect.h} onCommit={setH} />
+        {/* thanh công cụ nổi, tối giản */}
+        <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-2xl bg-white/90 p-1.5 shadow-lg backdrop-blur" onPointerDown={(e) => e.stopPropagation()} onPointerMove={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          <button type="button" className={chip} onClick={() => commit({ x: 0, y: 0, w: 100, h: 100 })} title="Khung UV khít đúng mép ảnh nhãn">
+            Vừa vặn
+          </button>
+          <StudioColorSwatch value={bg} onChange={onBg} label="Màu nền khung" className="h-9 w-9 rounded-xl border border-slate-200" />
+        </div>
       </div>
-
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "contain"))} title="Ảnh nằm gọn trong khung, giữ tỉ lệ">
-          Vừa vặn
-        </button>
-        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "cover"))} title="Ảnh phủ kín khung, giữ tỉ lệ (có thể bị cắt mép)">
-          Điền
-        </button>
-        <button type="button" className={chip} onClick={() => onChange(fitRect(aspect, imgAspect, "stretch"))} title="Kéo giãn đúng bằng khung (có thể bị méo)">
-          Kéo giãn
-        </button>
-        <button type="button" aria-pressed={lock} className={lock ? chipOn : chip} onClick={() => setLock(!lock)} title="Bật: kéo điểm sẽ giữ nguyên tỉ lệ ảnh. Tắt: kéo giãn tự do (giữ Shift để đảo tạm thời)">
-          {lock ? "Giữ tỉ lệ: Bật" : "Giữ tỉ lệ: Tắt"}
-        </button>
-        <button type="button" aria-pressed={snapOn} className={snapOn ? chipOn : chip} onClick={() => setSnapOn(!snapOn)} title="Tự hít vào mép / giữa khung (giữ Alt để đảo tạm thời)">
-          Hít khung
-        </button>
-        <StudioColorSwatch value={bg} onChange={onBg} label="Màu nền khung" className="h-10 w-10 rounded-xl border border-slate-200" />
-      </div>
-      <p className="text-center text-[11px] leading-snug text-slate-500">
-        Kéo ảnh để di chuyển · kéo cạnh / góc để kéo dãn tự do · hai ngón (hoặc lăn chuột) để phóng to, thu nhỏ · phần ngoài khung sẽ bị cắt
-      </p>
     </div>
   );
 }
-
 
 const BG_COLORS = ["#ffffff", "#e9e9ec", "#f5efe6", "#dfe9f3", "#fde7e0", "#1f2937"];
 
@@ -3825,9 +3769,9 @@ export function Studio3DUtility() {
             role="dialog"
             aria-modal="true"
             aria-label="Căn nhãn chai"
-            className="fade-up flex h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:h-[min(88dvh,780px)] sm:rounded-3xl"
+            className="fade-up flex h-[95dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:h-[min(94dvh,920px)] sm:rounded-3xl"
           >
-            <div className="flex items-center justify-between px-5 py-3 sm:px-6">
+            <div className="flex items-center justify-between px-4 py-2 sm:px-5">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <h2 className="text-base font-semibold text-slate-950">Căn nhãn</h2>
                 {active?.uv && (
@@ -3854,7 +3798,7 @@ export function Studio3DUtility() {
                 if (f) void pickForDialog(f);
               }}
             />
-            <div className="min-h-0 flex-1 bg-slate-100 p-4 sm:p-5">
+            <div className="min-h-0 flex-1 bg-slate-100 p-2 sm:p-3">
               {pending ? (
                 <LabelPlacer
                   aspect={dialogAspect}
@@ -3905,7 +3849,7 @@ export function Studio3DUtility() {
                 </div>
               )}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-5">
               <div className="flex gap-2">
                 {pending && (
                   <button type="button" onClick={() => dialogInput.current?.click()} className={btn}>
