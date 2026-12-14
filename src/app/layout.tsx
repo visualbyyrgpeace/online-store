@@ -47,6 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="vi" className={font.variable}>
       <head>
         {process.env.NODE_ENV === "production" && <meta httpEquiv="Content-Security-Policy" content={csp} />}
+        <meta name="robots" content="noai, noimageai" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
         {supabaseOrigin && (
           <>
