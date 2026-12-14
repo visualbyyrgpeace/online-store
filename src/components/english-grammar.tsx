@@ -11,6 +11,7 @@ import {
   type MemoryGroup,
 } from "@/lib/english-grammar";
 import { isCalendarAdmin } from "@/services/calendar-service";
+import { SlidingTrack, tabCls } from "@/components/english-tabs";
 import { CheckIcon, SpeakerIcon, TapIcon } from "@/components/utilities/tool-icons";
 
 type Tab = "grammar" | "memory";
@@ -112,6 +113,7 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
 function TopicCard({
   topic,
   index,
+  delay,
   done,
   hidden,
   onToggle,
@@ -119,13 +121,14 @@ function TopicCard({
 }: {
   topic: GrammarTopic;
   index: number;
+  delay: number;
   done: boolean;
   hidden: boolean;
   onToggle: () => void;
   onReveal: () => void;
 }) {
   return (
-    <li className={`rounded-3xl border border-slate-200 bg-white p-4 transition sm:p-5 ${done ? "opacity-70" : ""}`}>
+    <li style={{ animationDelay: `${delay}ms` }} className={`en-in rounded-3xl border border-slate-200 bg-white p-4 transition-opacity duration-300 sm:p-5 ${done ? "opacity-70" : ""}`}>
       <div className="flex items-center gap-3">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-100 text-sm font-semibold tabular-nums text-slate-600">{index + 1}</span>
         <h3 className="min-w-0 flex-1 text-base font-semibold leading-snug text-slate-950">{topic.title}</h3>
@@ -136,13 +139,13 @@ function TopicCard({
         <button
           type="button"
           onClick={onReveal}
-          className={`mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 px-4 py-6 text-sm font-medium text-slate-500 transition hover:border-slate-950 hover:text-slate-950 ${focusRing}`}
+          className={`en-in mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 px-4 py-6 text-sm font-medium text-slate-500 transition hover:border-slate-950 hover:text-slate-950 ${focusRing}`}
         >
           <TapIcon className="h-4 w-4" />
           Chạm để xem công thức
         </button>
       ) : (
-        <div className="mt-3 space-y-2">
+        <div className="en-in mt-3 space-y-2">
           <pre className="whitespace-pre-wrap rounded-2xl bg-slate-50 px-4 py-3 font-mono text-[13px] leading-6 text-slate-900 sm:text-sm">{topic.f}</pre>
           <div className="flex items-start gap-1">
             <SpeakBtn text={topic.e} label={`Đọc câu ví dụ: ${topic.e}`} />
@@ -269,9 +272,7 @@ function GrammarBoard({ userId }: { userId: string }) {
         patch({ tab: t });
         clearReveal();
       }}
-      className={`flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition ${focusRing} ${
-        store.tab === t ? "bg-slate-950 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
-      }`}
+      className={tabCls(store.tab === t)}
     >
       {label}
       <span className="text-xs font-medium tabular-nums opacity-60">{sub}</span>
@@ -320,13 +321,13 @@ function GrammarBoard({ userId }: { userId: string }) {
         <p className="mt-3 text-xs text-slate-500">Tiến độ được lưu trên thiết bị này.</p>
       </section>
 
-      <div role="tablist" className="grid grid-cols-2 gap-1 rounded-full border border-slate-200 bg-white p-1">
+      <SlidingTrack role="tablist" count={2} index={store.tab === "memory" ? 1 : 0}>
         {tabBtn("grammar", "Công thức", `${gDone}/${totals.g}`)}
         {tabBtn("memory", "Bảng ghi nhớ", `${mDone}/${totals.m}`)}
-      </div>
+      </SlidingTrack>
 
       {store.tab === "grammar" ? (
-        <section className="space-y-4">
+        <section key="grammar" className="en-in space-y-4">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Cấp độ">
             {GRAMMAR_LEVELS.map((l) => {
               const sel = l.id === level.id;
@@ -358,7 +359,7 @@ function GrammarBoard({ userId }: { userId: string }) {
             })}
           </div>
 
-          <div className="rounded-3xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+          <div key={level.id} className="en-in rounded-3xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
             <p className="text-xs font-semibold text-slate-500">
               Cấp {level.rank}: {level.rankName} · {level.priority}
             </p>
@@ -399,12 +400,13 @@ function GrammarBoard({ userId }: { userId: string }) {
             </button>
           </div>
 
-          <ol className="space-y-3">
+          <ol key={level.id} className="space-y-3">
             {level.topics.map((t, i) => (
               <TopicCard
                 key={t.id}
                 topic={t}
                 index={i}
+                delay={Math.min(i, 8) * 40}
                 done={Boolean(store.k[t.id])}
                 hidden={store.gHide && !revealed.has(t.id)}
                 onToggle={() => toggle(t.id)}
@@ -414,7 +416,7 @@ function GrammarBoard({ userId }: { userId: string }) {
           </ol>
         </section>
       ) : (
-        <section className="space-y-4">
+        <section key="memory" className="en-in space-y-4">
           <div className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5">
             <p className="text-sm text-slate-600">
               Thuộc bảng này trước khi học các cấu trúc dài. Che một cột, đoán, rồi chạm để kiểm tra.

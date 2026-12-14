@@ -26,6 +26,7 @@ import {
   type EnglishData,
 } from "@/services/english-service";
 import { isCalendarAdmin } from "@/services/calendar-service";
+import { SlidingTrack, tabCls } from "@/components/english-tabs";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -194,20 +195,7 @@ function SentencePanel({
   const [editAt, setEditAt] = useState<number | null>(null);
   const [editText, setEditText] = useState("");
 
-  if (!known) {
-    return (
-      <section
-        aria-label="Viết câu"
-        className="rounded-3xl border border-dashed border-slate-300 bg-white p-4 text-center text-sm text-slate-500"
-      >
-        Đánh dấu <b className="text-slate-950">Đã thuộc</b> để viết câu với từ
-        “{word}”.
-        {sentences.length > 0 && (
-          <span> Bạn đã có {sentences.length} câu cho từ này.</span>
-        )}
-      </section>
-    );
-  }
+  if (!known) return null;
 
   const full = sentences.length >= MAX_SENTENCES;
   const text = draft.trim();
@@ -230,7 +218,7 @@ function SentencePanel({
   return (
     <section
       aria-label="Viết câu"
-      className="rounded-3xl border border-slate-200 bg-white p-4"
+      className="en-in rounded-3xl border border-slate-200 bg-white p-4"
     >
       <div className="flex items-center justify-between text-sm font-semibold text-slate-500">
         <span className="text-slate-950">Viết câu với “{word}”</span>
@@ -244,7 +232,7 @@ function SentencePanel({
           {sentences.map((st, i) => (
             <li
               key={`${i}:${st}`}
-              className="group flex items-start gap-2 rounded-2xl bg-slate-50 px-3 py-2 text-sm text-slate-950"
+              className="en-in group flex items-start gap-2 rounded-2xl bg-slate-50 px-3 py-2 text-sm text-slate-950"
             >
               {editAt === i ? (
                 <input
@@ -334,7 +322,7 @@ function SentencePanel({
         </button>
       </div>
       {missing && (
-        <p className="mt-1.5 px-2 text-[11px] text-amber-600">
+        <p className="en-in mt-1.5 px-2 text-xs text-amber-600">
           Câu chưa có từ “{word}” (nếu là dạng chia khác thì vẫn lưu được).
         </p>
       )}
@@ -765,12 +753,6 @@ function Deck({ userId }: { userId: string }) {
 
   const tag =
     "absolute left-4 top-4 flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700";
-  const segBtn = (on: boolean) =>
-    `flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition ${focusRing} ${
-      on
-        ? "bg-slate-950 text-white"
-        : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
-    }`;
   const toolBtn = (on: boolean) =>
     `grid h-[42px] w-[42px] flex-none place-items-center rounded-full border transition active:scale-95 ${focusRing} ${
       on
@@ -831,16 +813,17 @@ function Deck({ userId }: { userId: string }) {
         </button>
       </div>
 
-      <div
+      <SlidingTrack
         role="group"
         aria-label="Nhóm từ"
-        className="grid grid-cols-2 gap-1 rounded-full border border-slate-200 bg-white p-1"
+        count={2}
+        index={known_view ? 1 : 0}
       >
         <button
           type="button"
           onClick={() => setView("learning")}
           aria-pressed={!known_view}
-          className={segBtn(!known_view)}
+          className={tabCls(!known_view)}
         >
           Chưa thuộc
           <span className="tabular-nums opacity-60">{left}</span>
@@ -849,12 +832,12 @@ function Deck({ userId }: { userId: string }) {
           type="button"
           onClick={() => setView("known")}
           aria-pressed={known_view}
-          className={segBtn(known_view)}
+          className={tabCls(known_view)}
         >
           Đã thuộc
           <span className="tabular-nums opacity-60">{known}</span>
         </button>
-      </div>
+      </SlidingTrack>
 
       <div
         role="group"
@@ -867,7 +850,7 @@ function Deck({ userId }: { userId: string }) {
             type="button"
             onClick={() => changeLevel(l)}
             aria-pressed={level === l}
-            className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${focusRing} ${
+            className={`rounded-full border px-3 py-1 text-xs font-semibold transition-all duration-200 active:scale-95 ${focusRing} ${
               level === l
                 ? "border-slate-950 bg-slate-950 text-white"
                 : "border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-950"
@@ -1186,7 +1169,7 @@ function Deck({ userId }: { userId: string }) {
 
       {showStats && (
         <section
-          className="rounded-3xl border border-slate-200 bg-white p-4"
+          className="en-in rounded-3xl border border-slate-200 bg-white p-4"
           aria-label="Thống kê học từ"
         >
           <div className="grid grid-cols-3 gap-2 text-center">

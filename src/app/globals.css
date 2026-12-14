@@ -173,6 +173,10 @@ body {
 @keyframes spin-once { to { transform: rotate(360deg); } }
 .spin-once { animation: spin-once .6s cubic-bezier(.4, 0, .2, 1); }
 
+/* Hiện dần + trượt nhẹ khi một khối xuất hiện (dùng cho mục Học tiếng Anh). */
+@keyframes en-in { from { opacity: 0; translate: 0 10px; } }
+.en-in { animation: en-in .35s cubic-bezier(.2, .8, .3, 1) both; }
+
 /* Thẻ học từ vựng (/utilities/english) */
 .fc-stage { perspective: 1200px; height: 300px; position: relative; }
 .fc-card { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .55s cubic-bezier(.4, 0, .2, 1); cursor: pointer; }
