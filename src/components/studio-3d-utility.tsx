@@ -3406,12 +3406,11 @@ export function Studio3DUtility() {
           )}
 
           {cur === "model" && (
-            <BPanel title="Mẫu">
-              {([["Chai", false], ["Lon", true]] as const).map(([label, isCan]) => (
-                <div key={label} className="mb-2 last:mb-0">
-                  <p className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{label}</p>
+            <BPanel title="Models">
+              {([["Bottles", false], ["Cans", true]] as const).map(([label, isCan]) => (
+                <BPanel key={label} title={label} nested>
                   <ul className="-mx-1 space-y-0.5" aria-label={label}>
-                {STUDIO_MODELS.filter((m) => /^lon\b/i.test(m.name) === isCan).map((m) => {
+                {STUDIO_MODELS.filter((m) => /\bcan\b|^lon\b/i.test(m.name) === isCan).map((m) => {
                   const on = m.id === modelId;
                   return (
                     <li key={m.id}>
@@ -3432,7 +3431,7 @@ export function Studio3DUtility() {
                   );
                 })}
               </ul>
-                </div>
+                </BPanel>
               ))}
             </BPanel>
           )}

@@ -36,18 +36,9 @@ const folder = (id: string) => `${ROOT}/${id}`;
 
 export const STUDIO_MODELS: StudioModel[] = [
   {
-    id: "chai-nuoc",
-    name: "Chai nước",
-    description: "Chai nước trong, có nhãn và nắp.",
-    glb: `${folder("chai-nuoc")}/model.glb`,
-    config: `${folder("chai-nuoc")}/config.json`,
-    labelMesh: "nhan",
-    capMesh: "nap",
-  },
-  {
     id: "lon-180ml",
-    name: "Lon 180ml",
-    description: "Lon nhôm, thay được nhãn.",
+    name: "180ml Can",
+    description: "Aluminum can with replaceable label.",
     glb: `${folder("lon-180ml")}/model.glb`,
     config: `${folder("lon-180ml")}/config.json`,
     labelMesh: "label",
@@ -56,8 +47,8 @@ export const STUDIO_MODELS: StudioModel[] = [
   },
   {
     id: "lon-250ml",
-    name: "Lon 250ml",
-    description: "Lon nhôm, thay được nhãn.",
+    name: "250ml Can",
+    description: "Aluminum can with replaceable label.",
     glb: `${folder("lon-250ml")}/model.glb`,
     config: `${folder("lon-250ml")}/config.json`,
     labelMesh: "label",
@@ -66,8 +57,8 @@ export const STUDIO_MODELS: StudioModel[] = [
   },
   {
     id: "lon-250ml-short",
-    name: "Lon 250ml lùn",
-    description: "Lon nhôm, thay được nhãn.",
+    name: "250ml Short Can",
+    description: "Aluminum can with replaceable label.",
     glb: `${folder("lon-250ml-short")}/model.glb`,
     config: `${folder("lon-250ml-short")}/config.json`,
     labelMesh: "label",
@@ -76,8 +67,8 @@ export const STUDIO_MODELS: StudioModel[] = [
   },
   {
     id: "lon-330ml",
-    name: "Lon 330ml",
-    description: "Lon nhôm, thay được nhãn.",
+    name: "330ml Can",
+    description: "Aluminum can with replaceable label.",
     glb: `${folder("lon-330ml")}/model.glb`,
     config: `${folder("lon-330ml")}/config.json`,
     labelMesh: "label",
@@ -86,8 +77,8 @@ export const STUDIO_MODELS: StudioModel[] = [
   },
   {
     id: "lon-330ml-sleek",
-    name: "Lon 330ml Sleek",
-    description: "Lon nhôm, thay được nhãn.",
+    name: "330ml Sleek Can",
+    description: "Aluminum can with replaceable label.",
     glb: `${folder("lon-330ml-sleek")}/model.glb`,
     config: `${folder("lon-330ml-sleek")}/config.json`,
     labelMesh: "label",
@@ -96,8 +87,8 @@ export const STUDIO_MODELS: StudioModel[] = [
   },
   {
     id: "lon-500ml",
-    name: "Lon 500ml",
-    description: "Lon nhôm, thay được nhãn.",
+    name: "500ml Can",
+    description: "Aluminum can with replaceable label.",
     glb: `${folder("lon-500ml")}/model.glb`,
     config: `${folder("lon-500ml")}/config.json`,
     labelMesh: "label",
@@ -106,8 +97,8 @@ export const STUDIO_MODELS: StudioModel[] = [
   },
   {
     id: "320ml-pet",
-    name: "320ml PET",
-    description: "Chai PET 320ml.",
+    name: "320ml PET Bottle",
+    description: "320ml PET bottle.",
     glb: `${folder("320ml-pet")}/model.glb`,
     config: `${folder("320ml-pet")}/config.json`,
     thumb: `${folder("320ml-pet")}/thumb.png`,
