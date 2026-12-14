@@ -1594,7 +1594,7 @@ export function Studio3DUtility() {
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
 
   const [exportSize, setExportSize] = useState<number>(2048);
-  const [snap, setSnap] = useState<{ url: string; out: boolean } | null>(null);
+  const [snap, setSnap] = useState<{ url: string } | null>(null);
   const [exportSamples, setExportSamples] = useState<number>(8);
   const [exportTransparent, setExportTransparent] = useState(false); // mặc định xuất đúng như khung nhìn 3D (có nền)
   const [exporting, setExporting] = useState<"save" | "copy" | null>(null);
@@ -1687,18 +1687,14 @@ export function Studio3DUtility() {
     }
   }, []);
 
-  // mẫu mới đã sẵn sàng: làm mờ dần ảnh chụp của mẫu cũ rồi gỡ đi
+  // mẫu mới đã vẽ xong: gỡ ngay ảnh chụp của mẫu cũ (không hiệu ứng)
   const snapUrl = snap?.url;
   useEffect(() => {
     if (!snapUrl || phase === "loading") return;
     let raf = requestAnimationFrame(() => {
-      raf = requestAnimationFrame(() => setSnap((s) => s && { ...s, out: true }));
+      raf = requestAnimationFrame(() => setSnap(null));
     });
-    const timer = window.setTimeout(() => setSnap(null), 500);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(timer);
-    };
+    return () => cancelAnimationFrame(raf);
   }, [phase, snapUrl]);
 
   /* ----- nạp một loại chai trong danh mục ----- */
@@ -1731,7 +1727,7 @@ export function Studio3DUtility() {
           img.src = url;
           await img.decode();
           if (token !== tokenRef.current) return;
-          setSnap({ url, out: false });
+          setSnap({ url });
           setPhase("loading");
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           if (token !== tokenRef.current) return;
@@ -3316,7 +3312,7 @@ export function Studio3DUtility() {
         <div ref={hostRef} className="absolute inset-0" />
         {snap && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={snap.url} alt="" aria-hidden="true" className={`pointer-events-none absolute inset-0 h-full w-full bg-white transition-opacity duration-[350ms] ease-out ${snap.out ? "opacity-0" : "opacity-100"}`} />
+          <img src={snap.url} alt="" aria-hidden="true" className={`pointer-events-none absolute inset-0 h-full w-full bg-white `} />
         )}
         {ready && hoverLabel && <LabelOutline getViewer={getViewer} getMeshes={getLabelMeshes} />}
 
@@ -3337,8 +3333,8 @@ export function Studio3DUtility() {
         {switching && <div className="fixed inset-0 z-50 cursor-progress" aria-hidden="true" />}
 
         {phase === "loading" && (
-          <div className={`absolute inset-0 grid ${snap ? "items-end justify-items-center pb-6" : "place-items-center bg-white/60 backdrop-blur-sm"}`} role="status" aria-live="polite" aria-label="Đang tải">
-            <div className="h-1 w-40 overflow-hidden rounded-full bg-slate-200">
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20" role="status" aria-live="polite" aria-label="Đang tải">
+            <div className="h-1 w-full overflow-hidden bg-slate-200">
               <div className="h-full w-1/3 animate-[studio-slide_1.1s_ease-in-out_infinite] rounded-full bg-black" />
             </div>
           </div>
