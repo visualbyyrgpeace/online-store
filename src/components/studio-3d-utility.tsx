@@ -3161,7 +3161,7 @@ export function Studio3DUtility() {
       {ready && (
         <div className="min-h-0 flex-1 overflow-y-auto p-2.5 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
             <>
-              <BPanel title="Kích thước ảnh">
+              <BPanel title="Ảnh xuất">
                 <BSeg
                   label="Cạnh (px)"
                   value={exportSize}
@@ -3173,8 +3173,6 @@ export function Studio3DUtility() {
                   }))}
                   onChange={setExportSize}
                 />
-              </BPanel>
-              <BPanel title="Chất lượng">
                 <BSeg label="Độ mịn" value={exportSamples} options={EXPORT_SAMPLES.map((q) => ({ value: q.n as number, label: q.label }))} onChange={setExportSamples} />
                 <BCheck label="Nền trong suốt" checked={exportTransparent || bgTransparent} disabled={bgTransparent} onChange={setExportTransparent} />
               </BPanel>
@@ -3184,17 +3182,13 @@ export function Studio3DUtility() {
                 <BSlider label="Độ sáng" value={exposure} min={0.6} max={1.6} step={0.01} display={`${Math.round(exposure * 100)}%`} onChange={changeExposure} />
                 <BSlider label="Môi trường" value={light.gain} min={0.2} max={2.5} step={0.01} display={`${Math.round(light.gain * 100)}%`} onChange={(gain) => changeLight({ gain })} />
                 <BSlider label="Hướng sáng" value={light.rotate} min={-180} max={180} step={1} display={`${light.rotate}°`} onChange={(rotate) => changeLight({ rotate })} />
-              </BPanel>
-              <BPanel title="Tông màu">
                 <BSeg
                   label="Kiểu màu"
                   value={light.tone}
                   options={(["Neutral", "ACES", "AgX"] as const).map((t) => ({ value: t, label: TONE_LABEL[t] }))}
                   onChange={(tone) => changeLight({ tone })}
                 />
-              </BPanel>
-              <BPanel title="HDRI">
-                <BRow label="Tệp">
+                <BRow label="HDRI">
                   <div className="flex items-center gap-1">
                     <label className={`${B_BTN} cursor-pointer`} title=".hdr / .exr">
                       <span className="truncate">{hdriName ?? "Chọn file"}</span>
@@ -3217,9 +3211,6 @@ export function Studio3DUtility() {
                     )}
                   </div>
                 </BRow>
-              </BPanel>
-              <BPanel title="Hiệu năng">
-                <BCheck label="Chế độ nhẹ" checked={lite} onChange={changeLite} />
               </BPanel>
             </>
         </div>
@@ -3254,6 +3245,19 @@ export function Studio3DUtility() {
         <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-white/90 backdrop-blur p-1">
           <button type="button" disabled={!ready} onClick={resetAll} title="Đặt lại tất cả" aria-label="Đặt lại tất cả" className={iconBtn}>
             <RefreshIcon className="h-[18px] w-[18px]" />
+          </button>
+          <button
+            type="button"
+            disabled={!ready}
+            aria-pressed={lite}
+            onClick={() => changeLite(!lite)}
+            title={lite ? "Chế độ nhẹ: đang bật" : "Chế độ nhẹ: đang tắt"}
+            aria-label="Chế độ nhẹ"
+            className={`${iconBtn} ${lite ? "!bg-black !text-white" : ""}`}
+          >
+            <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
+            </svg>
           </button>
         </div>
 
