@@ -2671,18 +2671,18 @@ export function Studio3DUtility() {
 
   /* ----- xem trước ảnh xuất + kéo thả ----- */
 
-  // Bình thường chỉ dựng bản nhỏ cho nhẹ; khi trỏ / nhấn vào khung mới dựng bản đầy đủ để kéo hoặc chép.
+  // Đang thao tác thì dựng bản nhỏ cho nhẹ; đứng yên một lúc thì dựng sẵn bản đầy đủ để kéo hoặc chép.
   const previewDirty = useRef(true);
   const previewRun = useRef<() => Promise<void>>(async () => {});
   const previewPose = useRef("");
   const previewBusy = useRef(false);
   const previewUrl = useRef("");
-  const hqWanted = useRef(false);
+  const changedAt = useRef(0);
   const hqFile = useRef<File | null>(null);
 
-  const wantHq = () => {
-    hqWanted.current = true;
-    void previewRun.current();
+  // Đang tự xoay thì tạm dừng khi trỏ vào khung, để ảnh đứng yên mà kéo.
+  const pauseSpin = (on: boolean) => {
+    if (viewerRef.current) viewerRef.current.controls.autoRotate = on ? false : autoRotate;
   };
 
   const onPreviewDrag = (e: DragEvent<HTMLImageElement>) => {
@@ -2708,23 +2708,21 @@ export function Studio3DUtility() {
       if (!imgs.length) return;
       const pose = JSON.stringify([readPose(v), host.clientWidth, host.clientHeight]);
       const changed = previewDirty.current || pose !== previewPose.current;
-      const hq = !changed && hqWanted.current && !hqFile.current;
+      const hq = !changed && !hqFile.current && Date.now() - changedAt.current > 500;
+      if (changed) changedAt.current = Date.now();
       if (!changed && !hq) return;
       previewBusy.current = true;
       previewDirty.current = false;
       previewPose.current = pose;
       hqFile.current = null;
-      const setState = (text: string, ready: boolean) => {
+      const setReady = (ready: boolean) => {
         for (const img of imgs) {
           img.draggable = ready;
           img.toggleAttribute("data-ready", ready);
-          const tag = img.parentElement?.querySelector("[data-export-state]");
-          if (tag) tag.textContent = text;
         }
       };
-      setState(hq ? "Đang chuẩn bị…" : "", false);
+      setReady(false);
       try {
-        if (hq) await new Promise((r) => requestAnimationFrame(() => r(null))); // cho chữ trạng thái kịp hiện
         const side = Math.round(Math.min(host.clientWidth, host.clientHeight) * frameScale);
         const gridWas = v.grid?.visible ?? false;
         if (v.grid) v.grid.visible = false;
@@ -2734,17 +2732,16 @@ export function Studio3DUtility() {
         v.renderer.render(v.scene, v.camera);
         const blob = await job;
         // cài đặt đổi trong lúc dựng thì bỏ bản này, vòng sau dựng lại
-        if (hq && previewDirty.current) return setState("", false);
+        if (hq && previewDirty.current) return;
         const url = URL.createObjectURL(blob);
         for (const img of imgs) img.src = url;
         if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
         previewUrl.current = url;
         if (hq) hqFile.current = new File([blob], exportFileName(), { type: "image/png" });
-        setState(hq ? "Kéo ảnh ra ngoài được" : "", hq);
+        setReady(hq);
       } catch (e) {
         console.warn(e);
-        hqWanted.current = false;
-        setState("", false);
+        changedAt.current = Date.now() + 5000; // lỗi thì chờ một lúc rồi mới thử lại
       } finally {
         previewBusy.current = false;
       }
@@ -3112,15 +3109,11 @@ export function Studio3DUtility() {
             aria-label="Xem trước ảnh xuất, kéo để thả ảnh sang ứng dụng khác"
             draggable={false}
             className="h-full w-full object-contain data-[ready]:cursor-grab data-[ready]:active:cursor-grabbing"
-            onPointerEnter={wantHq}
-            onPointerDown={wantHq}
-            onPointerLeave={() => (hqWanted.current = false)}
+            onPointerEnter={() => pauseSpin(true)}
+            onPointerLeave={() => pauseSpin(false)}
+            onDragEnd={() => pauseSpin(false)}
             onDragStart={onPreviewDrag}
           />
-          <span data-export-state className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-md bg-white/80 px-1.5 py-0.5 text-[11px] text-slate-600 empty:hidden" />
-          <span className="absolute bottom-1.5 right-1.5 rounded-md bg-white/80 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600">
-            {exportSize} × {exportSize}
-          </span>
         </div>
         <div className="flex gap-1.5">
           <button type="button" disabled={!ready || exporting !== null} onClick={() => void doExport("save")} className={`${btnPrimary} flex-1`}>
