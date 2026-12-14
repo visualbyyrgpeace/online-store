@@ -143,7 +143,6 @@ type Handle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 const MIN = 1; // kích thước nhỏ nhất của ảnh trong khung (% khung)
 const MAX = 1000;
 const F_MIN = 5; // khung UV nhỏ nhất (% cạnh ảnh)
-const F_MAX = 1000 / 1; // khung UV lớn nhất (% cạnh ảnh)
 const SNAP_PX = 6;
 const PREVIEW_PX = 384; // ảnh xem trước ở cột trái
 const LABEL_OUT_PX = 3072; // cạnh dài của ảnh nhãn xuất ra làm texture
@@ -191,29 +190,36 @@ function frameToRect(f: LabelRect): LabelRect {
   return { x: (-f.x * w) / 100, y: (-f.y * h) / 100, w: clamp(w, MIN, MAX), h: clamp(h, MIN, MAX) };
 }
 
-/** Phóng to / thu nhỏ khung quanh một điểm (% ảnh): điểm đó đứng yên trên màn hình. */
-function scaleFrame(f: LabelRect, k: number, cx: number, cy: number): LabelRect {
-  const kk = clamp(k, Math.max(F_MIN / f.w, F_MIN / f.h), Math.min(F_MAX / f.w, F_MAX / f.h));
-  return { x: cx - (cx - f.x) * kk, y: cy - (cy - f.y) * kk, w: f.w * kk, h: f.h * kk };
+/** Khung UV luôn nằm trọn trong ảnh nhãn: không được vượt ra ngoài mép ảnh. */
+function clampFrame(f: LabelRect): LabelRect {
+  const w = clamp(f.w, F_MIN, 100);
+  const h = clamp(f.h, F_MIN, 100);
+  return { x: clamp(f.x, 0, 100 - w), y: clamp(f.y, 0, 100 - h), w, h };
 }
 
-/** Kéo điểm / cạnh của khung UV. Góc: giữ tỉ lệ khung (theo màn hình). Cạnh: đổi riêng một chiều. */
-function resizeFrame(id: Handle, f0: LabelRect, dx: number, dy: number, keepRatio: number | null): LabelRect {
+/** Phóng to / thu nhỏ khung quanh một điểm (% ảnh): điểm đó đứng yên trên màn hình, khung không vượt ra ngoài ảnh. */
+function scaleFrame(f: LabelRect, k: number, cx: number, cy: number): LabelRect {
+  const kk = clamp(k, Math.max(F_MIN / f.w, F_MIN / f.h), Math.min(100 / f.w, 100 / f.h));
+  return clampFrame({ x: cx - (cx - f.x) * kk, y: cy - (cy - f.y) * kk, w: f.w * kk, h: f.h * kk });
+}
+
+/** Kéo điểm / cạnh của khung UV, không cho kéo ra ngoài mép ảnh. Góc: giữ tỉ lệ khung. Cạnh: đổi riêng một chiều. */
+function resizeFrame(id: Handle, f0: LabelRect, dx: number, dy: number, keepRatio: boolean): LabelRect {
   const sx = id.includes("e") ? 1 : id.includes("w") ? -1 : 0;
   const sy = id.includes("s") ? 1 : id.includes("n") ? -1 : 0;
-  let w = clamp(f0.w + sx * dx, F_MIN, F_MAX);
-  let h = clamp(f0.h + sy * dy, F_MIN, F_MAX);
+  const maxW = sx > 0 ? 100 - f0.x : sx < 0 ? f0.x + f0.w : f0.w;
+  const maxH = sy > 0 ? 100 - f0.y : sy < 0 ? f0.y + f0.h : f0.h;
+  let w = clamp(f0.w + sx * dx, Math.min(F_MIN, maxW), maxW);
+  let h = clamp(f0.h + sy * dy, Math.min(F_MIN, maxH), maxH);
   if (keepRatio && sx && sy) {
-    // keepRatio = rộng / cao của khung tính theo pixel màn hình; f.w / f.h theo % ảnh → quy đổi ở nơi gọi
-    const s = Math.max(w / f0.w, h / f0.h);
-    w = clamp(f0.w * s, F_MIN, F_MAX);
-    h = clamp(f0.h * s, F_MIN, F_MAX);
-    const s2 = Math.min(w / f0.w, h / f0.h);
-    w = f0.w * s2;
-    h = f0.h * s2;
+    const sMax = Math.min(maxW / f0.w, maxH / f0.h);
+    const sMin = Math.max(F_MIN / f0.w, F_MIN / f0.h);
+    const s = clamp(Math.max(w / f0.w, h / f0.h), Math.min(sMin, sMax), sMax);
+    w = f0.w * s;
+    h = f0.h * s;
   }
-  const x = sx < 0 ? f0.x + f0.w - w : sx > 0 ? f0.x : f0.x + (f0.w - w) / 2;
-  const y = sy < 0 ? f0.y + f0.h - h : sy > 0 ? f0.y : f0.y + (f0.h - h) / 2;
+  const x = sx < 0 ? f0.x + f0.w - w : f0.x;
+  const y = sy < 0 ? f0.y + f0.h - h : f0.y;
   return { x, y, w, h };
 }
 
@@ -288,7 +294,15 @@ function LabelPlacer({
     height: (frame.h / 100) * iH,
   };
 
-  const commit = (f: LabelRect) => onChange(frameToRect(f));
+  const commit = (f: LabelRect) => onChange(frameToRect(clampFrame(f)));
+
+  // Phiên cũ / ảnh mới có thể cho khung vượt mép ảnh → kéo về trong ảnh.
+  useEffect(() => {
+    const c = clampFrame(rectToFrame(rect));
+    const f = rectToFrame(rect);
+    if (Math.abs(c.x - f.x) + Math.abs(c.y - f.y) + Math.abs(c.w - f.w) + Math.abs(c.h - f.h) > 0.01) onChange(frameToRect(c));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rect.x, rect.y, rect.w, rect.h]);
 
   /** Hít cạnh trái / giữa / phải của khung vào mép / giữa ảnh (0 / 50 / 100). */
   const snapAxis = (start: number, size: number, thresh: number, guideList: number[]) => {
@@ -380,7 +394,7 @@ function LabelPlacer({
       commit({ ...g.f0, x, y });
     } else {
       const corner = g.mode.length === 2;
-      let f = resizeFrame(g.mode, g.f0, dx, dy, corner ? 1 : null);
+      let f = resizeFrame(g.mode, g.f0, dx, dy, corner);
       if (snap && !corner) {
         if (g.mode.includes("e")) {
           const right = snapEdge(f.x + f.w, thX, gv);
@@ -2385,7 +2399,7 @@ export function Studio3DUtility() {
         if (p && p.url !== labelSession.current?.url) URL.revokeObjectURL(p.url);
         return { canvas, url: URL.createObjectURL(file), name: file.name };
       });
-      setPlacement(fitRect(dialogAspectRef.current, canvas.width / canvas.height, "contain"));
+      setPlacement(fitRect(dialogAspectRef.current, canvas.width / canvas.height, "cover"));
     } finally {
       setImageBusy(false);
     }
