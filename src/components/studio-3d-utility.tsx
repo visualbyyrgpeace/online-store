@@ -438,7 +438,7 @@ function LabelPlacer({
         ref={stage}
         tabIndex={0}
         role="application"
-        aria-label="Căn nhãn: ảnh nhãn đứng yên, kéo khung UV để khớp với nhãn, kéo các điểm để đổi cỡ, hai ngón hoặc lăn chuột để phóng to thu nhỏ, phím mũi tên để nhích"
+        aria-label="UV editor: ảnh nhãn đứng yên, kéo khung UV để khớp với nhãn, kéo các điểm để đổi cỡ, hai ngón hoặc lăn chuột để phóng to thu nhỏ, phím mũi tên để nhích"
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -1077,7 +1077,7 @@ function PlainPanel({
         {!physical && <p className="text-[11px] leading-4 text-slate-400">Vật liệu cơ bản: chưa có lớp bóng, sheen và xuyên sáng.</p>}
         {onAlign && (
           <button type="button" onClick={onAlign} className={B_BTN}>
-            Căn / thay ảnh nhãn
+            UV editor
           </button>
         )}
         <BRow label="Mẫu có sẵn">
@@ -3047,7 +3047,7 @@ export function Studio3DUtility() {
         svg = clean.svg;
         const asp = dialogAspectRef.current;
         if (Math.abs(clean.aspect / asp - 1) > 0.05) say(`Đã nhận khung UV. Lưu ý: tỉ lệ SVG (${clean.aspect.toFixed(2)}) khác tỉ lệ khung nhãn (${asp.toFixed(2)}), SVG sẽ bị kéo giãn cho vừa khung.`);
-        else say("Đã nhận khung UV. Mở Căn nhãn để xem, rồi xuất gói chai.");
+        else say("Đã nhận khung UV. Mở UV editor để xem, rồi xuất gói chai.");
       } catch (err) {
         say(err instanceof Error ? err.message : "Không đọc được tệp SVG.");
         return;
@@ -3663,7 +3663,7 @@ export function Studio3DUtility() {
                           )}
                         </div>
                       </BRow>
-                      <p className="text-[11px] leading-4 text-slate-500">Khung UV (SVG) sẽ nằm trong gói zip (uv.svg) và hiện đè lên khung Căn nhãn cho mọi người dùng chai này.</p>
+                      <p className="text-[11px] leading-4 text-slate-500">Khung UV (SVG) sẽ nằm trong gói zip (uv.svg) và hiện đè lên khung UV editor cho mọi người dùng chai này.</p>
                       <p className="text-[11px] leading-4 text-slate-500">Muốn có bảng Thân (Body) hoặc Nước (Water): chọn phần đó trong Object, mở tab Vật liệu rồi chọn &quot;Vật liệu&quot; là Nhựa / Kính / Nước.</p>
                       {adminInfo.sizeMb > 25 && <p className="text-[11px] leading-4 text-slate-500">Tệp nặng hơn 25 MB: web sẽ tải chậm. Nên giảm kích thước ảnh nhúng hoặc số mặt.</p>}
                       <button type="button" disabled={adminBusy || busy} onClick={() => void exportAdmin()} className="inline-flex h-7 w-full items-center justify-center rounded-[5px] bg-black px-2 text-[12px] font-medium text-white transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-40">
@@ -3732,7 +3732,7 @@ export function Studio3DUtility() {
                   {labelOn && (
                     <>
                       <button type="button" onClick={openLabelDialog} className={B_BTN}>
-                        Align
+                        UV editor
                       </button>
                       <BSlider label="Rotate" value={adjust.rotate} min={-180} max={180} step={1} display={`${adjust.rotate}°`} onChange={(rotate) => changeAdjust({ rotate })} />
                       <BCheck label="Flip horizontally" checked={adjust.flip} onChange={(flip) => changeAdjust({ flip })} />
@@ -3763,12 +3763,12 @@ export function Studio3DUtility() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Căn nhãn chai"
+            aria-label="UV editor"
             className="fade-up flex h-[95dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:h-[min(94dvh,920px)] sm:rounded-3xl"
           >
             <div className="flex items-center justify-between px-4 py-2 sm:px-5">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-slate-950">Căn nhãn</h2>
+                <h2 className="text-base font-semibold text-slate-950">UV editor</h2>
                 {active?.uv && (
                   <button type="button" aria-pressed={uvShow} onClick={() => setUvShow(!uvShow)} className={`${btn} ${uvShow ? "" : "opacity-60"}`} title="Hiện / ẩn khung UV để canh nhãn">
                     Khung UV: {uvShow ? "Bật" : "Tắt"}
