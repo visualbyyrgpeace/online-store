@@ -1,0 +1,13 @@
+{
+  "app": "material-studio",
+  "version": 2,
+  "scene": {
+    "env": "product",
+    "envGain": 1,
+    "exposure": 1,
+    "tone": "Neutral",
+    "bgMode": "color",
+    "bg": "#ffffff"
+  },
+  "materials": []
+}

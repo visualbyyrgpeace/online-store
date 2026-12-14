@@ -41,6 +41,76 @@ export const STUDIO_MODELS: StudioModel[] = [
     labelMesh: "nhan",
     capMesh: "nap",
   },
+  {
+    id: "lon-180ml",
+    name: "Lon 180ml",
+    description: "Lon nhôm, thay được nhãn.",
+    glb: `${folder("lon-180ml")}/model.glb`,
+    config: `${folder("lon-180ml")}/config.json`,
+    labelMesh: "label",
+    // lon không có nắp riêng: tên này không khớp mesh nào nên mục Nắp tự ẩn
+    capMesh: "nap",
+  },
+  {
+    id: "lon-250ml",
+    name: "Lon 250ml",
+    description: "Lon nhôm, thay được nhãn.",
+    glb: `${folder("lon-250ml")}/model.glb`,
+    config: `${folder("lon-250ml")}/config.json`,
+    labelMesh: "label",
+    // lon không có nắp riêng: tên này không khớp mesh nào nên mục Nắp tự ẩn
+    capMesh: "nap",
+  },
+  {
+    id: "lon-250ml-short",
+    name: "Lon 250ml lùn",
+    description: "Lon nhôm, thay được nhãn.",
+    glb: `${folder("lon-250ml-short")}/model.glb`,
+    config: `${folder("lon-250ml-short")}/config.json`,
+    labelMesh: "label",
+    // lon không có nắp riêng: tên này không khớp mesh nào nên mục Nắp tự ẩn
+    capMesh: "nap",
+  },
+  {
+    id: "lon-330ml",
+    name: "Lon 330ml",
+    description: "Lon nhôm, thay được nhãn.",
+    glb: `${folder("lon-330ml")}/model.glb`,
+    config: `${folder("lon-330ml")}/config.json`,
+    labelMesh: "label",
+    // lon không có nắp riêng: tên này không khớp mesh nào nên mục Nắp tự ẩn
+    capMesh: "nap",
+  },
+  {
+    id: "lon-330ml-sleek",
+    name: "Lon 330ml Sleek",
+    description: "Lon nhôm, thay được nhãn.",
+    glb: `${folder("lon-330ml-sleek")}/model.glb`,
+    config: `${folder("lon-330ml-sleek")}/config.json`,
+    labelMesh: "label",
+    // lon không có nắp riêng: tên này không khớp mesh nào nên mục Nắp tự ẩn
+    capMesh: "nap",
+  },
+  {
+    id: "lon-500ml",
+    name: "Lon 500ml",
+    description: "Lon nhôm, thay được nhãn.",
+    glb: `${folder("lon-500ml")}/model.glb`,
+    config: `${folder("lon-500ml")}/config.json`,
+    labelMesh: "label",
+    // lon không có nắp riêng: tên này không khớp mesh nào nên mục Nắp tự ẩn
+    capMesh: "nap",
+  },
+  {
+    id: "320ml-pet",
+    name: "320ml PET",
+    description: "Chai PET 320ml.",
+    glb: `${folder("320ml-pet")}/model.glb`,
+    config: `${folder("320ml-pet")}/config.json`,
+    thumb: `${folder("320ml-pet")}/thumb.png`,
+    labelMesh: "label",
+    capMesh: "lid",
+  },
 ];
 
 /** Màu thương hiệu và tên hiển thị của trang. */
