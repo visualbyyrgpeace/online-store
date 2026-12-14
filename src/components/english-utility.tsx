@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
-  type ReactNode,
 } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@/hooks/use-query";
@@ -27,119 +26,26 @@ import {
   type EnglishData,
 } from "@/services/english-service";
 import { isCalendarAdmin } from "@/services/calendar-service";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  BookIcon,
+  CheckIcon,
+  CloseIcon,
+  CopyIcon,
+  EditIcon,
+  PhoneticIcon,
+  PipIcon,
+  PlusIcon,
+  SearchIcon,
+  ShuffleIcon,
+  SpeakerIcon,
+  TapIcon,
+  TextLinesIcon,
+  TrashIcon,
+} from "@/components/utilities/tool-icons";
 
 type LevelFilter = "all" | Level;
-
-function Ico({
-  children,
-  className = "h-[18px] w-[18px]",
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.7}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={`flex-none ${className}`}
-    >
-      {children}
-    </svg>
-  );
-}
-
-const ArrowLeft = () => (
-  <Ico>
-    <path d="m15 5-7 7 7 7" />
-  </Ico>
-);
-const ArrowRight = () => (
-  <Ico>
-    <path d="m9 5 7 7-7 7" />
-  </Ico>
-);
-const CheckIcon = ({ className }: { className?: string }) => (
-  <Ico className={className}>
-    <path d="m5 12.5 4.5 4.5L19 7.5" />
-  </Ico>
-);
-const CrossIcon = ({ className }: { className?: string }) => (
-  <Ico className={className}>
-    <path d="M6 6l12 12M18 6 6 18" />
-  </Ico>
-);
-const SpeakerIcon = () => (
-  <Ico>
-    <path d="M11 5 6 9H3v6h3l5 4z" />
-    <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
-  </Ico>
-);
-const PencilIcon = () => (
-  <Ico>
-    <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />
-    <path d="m13.5 6.5 4 4" />
-  </Ico>
-);
-const PhoneticIcon = () => (
-  <Ico>
-    <path d="M10 4 7 20M17 4l-3 16" />
-  </Ico>
-);
-const NoteIcon = () => (
-  <Ico>
-    <path d="M5 7h14M5 12h14M5 17h9" />
-  </Ico>
-);
-const ShuffleIcon = () => (
-  <Ico>
-    <path d="M3 7h3.5c5 0 5 10 10 10H21M3 17h3.5c1.6 0 2.8-.7 3.7-1.8M21 7h-4.5c-1.6 0-2.8.7-3.7 1.8" />
-    <path d="m18.5 4.5 2.5 2.5-2.5 2.5M18.5 14.5l2.5 2.5-2.5 2.5" />
-  </Ico>
-);
-const SearchIcon = () => (
-  <Ico>
-    <circle cx="11" cy="11" r="6.5" />
-    <path d="m16 16 4.5 4.5" />
-  </Ico>
-);
-const TapIcon = () => (
-  <Ico>
-    <path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L4 14.5a1.5 1.5 0 0 1 2.4-1.7L9 15" />
-  </Ico>
-);
-const CopyIcon = () => (
-  <Ico>
-    <rect x="9" y="9" width="11" height="11" rx="2.5" />
-    <path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" />
-  </Ico>
-);
-const PipIcon = () => (
-  <Ico>
-    <rect x="3" y="5" width="18" height="14" rx="2.5" />
-    <rect x="12" y="11.5" width="6.5" height="4.5" rx="1" />
-  </Ico>
-);
-const PlusIcon = () => (
-  <Ico>
-    <path d="M12 5v14M5 12h14" />
-  </Ico>
-);
-const TrashIcon = () => (
-  <Ico className="h-4 w-4">
-    <path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7" />
-  </Ico>
-);
-const BookIcon = () => (
-  <Ico className="h-[34px] w-[34px]">
-    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" />
-    <path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" />
-  </Ico>
-);
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -235,7 +141,12 @@ function readView(key: string): DeckView {
 
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950";
-const ctlBtn = `grid place-items-center rounded-full text-slate-500 transition-all duration-200 ease-[cubic-bezier(.3,1.5,.5,1)] hover:scale-110 hover:text-slate-950 active:scale-90 disabled:pointer-events-none disabled:opacity-40 ${focusRing}`;
+/** Nút icon trơn (không viền) dùng chung cho thẻ và danh sách câu. */
+const ghostBtn = `grid place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-950 active:scale-95 disabled:pointer-events-none disabled:opacity-40 ${focusRing}`;
+/** Nút chính màu đen. */
+const solidBtn = `inline-flex items-center justify-center gap-2 rounded-full bg-slate-950 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:pointer-events-none disabled:opacity-40 ${focusRing}`;
+/** Nút phụ có viền. */
+const outlineBtn = `inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-white text-sm font-semibold text-slate-700 transition hover:border-slate-950 hover:text-slate-950 active:scale-95 disabled:pointer-events-none disabled:opacity-40 ${focusRing}`;
 
 /** Hiệu ứng chấm tròn bay ra khi bấm "Đã thuộc". */
 function burst(host: HTMLElement | null) {
@@ -287,7 +198,7 @@ function SentencePanel({
     return (
       <section
         aria-label="Viết câu"
-        className="rounded-3xl border border-dashed border-slate-200 bg-white p-4 text-center text-xs text-slate-500"
+        className="rounded-3xl border border-dashed border-slate-300 bg-white p-4 text-center text-sm text-slate-500"
       >
         Đánh dấu <b className="text-slate-950">Đã thuộc</b> để viết câu với từ
         “{word}”.
@@ -321,7 +232,7 @@ function SentencePanel({
       aria-label="Viết câu"
       className="rounded-3xl border border-slate-200 bg-white p-4"
     >
-      <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+      <div className="flex items-center justify-between text-sm font-semibold text-slate-500">
         <span className="text-slate-950">Viết câu với “{word}”</span>
         <span className="tabular-nums">
           {sentences.length} / {MAX_SENTENCES} câu
@@ -370,9 +281,9 @@ function SentencePanel({
                 onClick={() => speak(st)}
                 aria-label="Đọc câu"
                 title="Đọc câu"
-                className={`grid h-6 w-6 flex-none place-items-center rounded-full text-slate-400 transition hover:bg-slate-200 hover:text-slate-950 ${focusRing}`}
+                className={`${ghostBtn} h-7 w-7 flex-none text-slate-400 hover:bg-slate-200`}
               >
-                <SpeakerIcon />
+                <SpeakerIcon className="h-4 w-4" />
               </button>
               <button
                 type="button"
@@ -383,9 +294,9 @@ function SentencePanel({
                 }}
                 aria-label="Xóa câu"
                 title="Xóa câu"
-                className={`grid h-6 w-6 flex-none place-items-center rounded-full text-slate-400 transition hover:bg-slate-200 hover:text-red-600 ${focusRing}`}
+                className={`${ghostBtn} h-7 w-7 flex-none text-slate-400 hover:bg-slate-200 hover:text-red-600`}
               >
-                <TrashIcon />
+                <TrashIcon className="h-4 w-4" />
               </button>
             </li>
           ))}
@@ -417,7 +328,7 @@ function SentencePanel({
           disabled={!text || full}
           aria-label="Thêm câu"
           title="Thêm câu (Enter)"
-          className={`grid h-10 w-10 flex-none place-items-center rounded-full bg-black text-white transition hover:bg-slate-700 disabled:pointer-events-none disabled:opacity-40 ${focusRing}`}
+          className={`${solidBtn} h-10 w-10 flex-none`}
         >
           <PlusIcon />
         </button>
@@ -852,65 +763,40 @@ function Deck({ userId }: { userId: string }) {
     setTalk((n) => n + 1);
   };
 
-  const chip = (on: boolean) =>
-    `flex items-center gap-1.5 whitespace-nowrap rounded-full border bg-white px-3 py-1.5 text-[13px] font-semibold transition-all duration-300 ease-[cubic-bezier(.3,1.4,.5,1)] ${focusRing} ${
-      on
-        ? "scale-105 border-slate-950 text-slate-950 shadow-[0_6px_14px_-8px_rgba(0,0,0,.35)]"
-        : "border-slate-200 text-slate-500 hover:-translate-y-0.5 hover:text-slate-950"
-    }`;
   const tag =
-    "absolute left-4 top-4 rounded-full bg-black/10 px-2.5 py-0.5 text-xs font-bold text-slate-950";
+    "absolute left-4 top-4 flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700";
+  const segBtn = (on: boolean) =>
+    `flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition ${focusRing} ${
+      on
+        ? "bg-slate-950 text-white"
+        : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+    }`;
+  const toolBtn = (on: boolean) =>
+    `grid h-[42px] w-[42px] flex-none place-items-center rounded-full border transition active:scale-95 ${focusRing} ${
+      on
+        ? "border-slate-950 bg-slate-950 text-white"
+        : "border-slate-200 bg-white text-slate-600 hover:border-slate-950 hover:text-slate-950"
+    }`;
 
   const content = (
     <div className="mx-auto flex w-full max-w-md flex-col gap-4">
-      <label className="flex h-[42px] w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-slate-500 transition focus-within:border-slate-950 focus-within:ring-4 focus-within:ring-black/10">
-        <SearchIcon />
-        <input
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setWord("");
-            setDir(1);
-          }}
-          placeholder="Tìm từ"
-          aria-label="Tìm từ"
-          autoComplete="off"
-          autoCapitalize="none"
-          className="min-w-0 flex-1 border-0 bg-transparent text-sm text-slate-950 outline-none placeholder:text-slate-400"
-        />
-      </label>
-
-      <div className="flex flex-wrap gap-1.5 p-0.5">
-        {([...["all", ...LEVELS]] as LevelFilter[]).map((l) => (
-          <button
-            key={l}
-            type="button"
-            onClick={() => changeLevel(l)}
-            aria-pressed={level === l}
-            className={chip(level === l)}
-          >
-            {l === "all" ? "Tất cả" : l}
-          </button>
-        ))}
-        <span className="mx-0.5 my-1 w-px flex-none bg-slate-200" />
-        <button
-          type="button"
-          onClick={() => setView("learning")}
-          aria-pressed={!known_view}
-          className={chip(!known_view)}
-        >
-          Chưa thuộc
-          <span className="tabular-nums opacity-60">{left}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setView("known")}
-          aria-pressed={known_view}
-          className={chip(known_view)}
-        >
-          Đã thuộc
-          <span className="tabular-nums opacity-60">{known}</span>
-        </button>
+      <div className="flex items-center gap-2">
+        <label className="flex h-[42px] min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-slate-500 transition focus-within:border-slate-950 focus-within:ring-4 focus-within:ring-black/10">
+          <SearchIcon className="h-[18px] w-[18px]" />
+          <input
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setWord("");
+              setDir(1);
+            }}
+            placeholder="Tìm từ hoặc nghĩa"
+            aria-label="Tìm từ"
+            autoComplete="off"
+            autoCapitalize="none"
+            className="min-w-0 flex-1 border-0 bg-transparent text-sm text-slate-950 outline-none placeholder:text-slate-400"
+          />
+        </label>
         <button
           type="button"
           onClick={() => {
@@ -923,8 +809,8 @@ function Deck({ userId }: { userId: string }) {
           }}
           aria-pressed={seed !== null}
           aria-label="Trộn từ"
-          title="Trộn từ"
-          className={chip(seed !== null)}
+          title={seed !== null ? "Tắt trộn từ" : "Trộn từ"}
+          className={toolBtn(seed !== null)}
         >
           <span
             key={spin}
@@ -937,12 +823,59 @@ function Deck({ userId }: { userId: string }) {
           type="button"
           onClick={() => (pipWin ? closePip() : void openPip())}
           aria-pressed={!!pipWin}
-          aria-label={pipWin ? "Phóng to" : "Thu nhỏ"}
+          aria-label={pipWin ? "Đưa thẻ về trang" : "Thu nhỏ thành cửa sổ nổi"}
           title={pipWin ? "Đưa thẻ về trang" : "Thu nhỏ thành cửa sổ nổi"}
-          className={chip(!!pipWin)}
+          className={toolBtn(!!pipWin)}
         >
           <PipIcon />
         </button>
+      </div>
+
+      <div
+        role="group"
+        aria-label="Nhóm từ"
+        className="grid grid-cols-2 gap-1 rounded-full border border-slate-200 bg-white p-1"
+      >
+        <button
+          type="button"
+          onClick={() => setView("learning")}
+          aria-pressed={!known_view}
+          className={segBtn(!known_view)}
+        >
+          Chưa thuộc
+          <span className="tabular-nums opacity-60">{left}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setView("known")}
+          aria-pressed={known_view}
+          className={segBtn(known_view)}
+        >
+          Đã thuộc
+          <span className="tabular-nums opacity-60">{known}</span>
+        </button>
+      </div>
+
+      <div
+        role="group"
+        aria-label="Cấp độ"
+        className="-mt-1 flex flex-wrap items-center gap-1.5"
+      >
+        {([...["all", ...LEVELS]] as LevelFilter[]).map((l) => (
+          <button
+            key={l}
+            type="button"
+            onClick={() => changeLevel(l)}
+            aria-pressed={level === l}
+            className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${focusRing} ${
+              level === l
+                ? "border-slate-950 bg-slate-950 text-white"
+                : "border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-950"
+            }`}
+          >
+            {l === "all" ? "Tất cả" : l}
+          </button>
+        ))}
       </div>
 
       <button
@@ -950,7 +883,7 @@ function Deck({ userId }: { userId: string }) {
         onClick={() => setShowStats((v) => !v)}
         aria-expanded={showStats}
         title={showStats ? "Ẩn thống kê" : "Xem thống kê"}
-        className={`-my-2 flex w-full cursor-pointer items-center gap-2.5 rounded-full py-2 text-left text-xs font-semibold text-slate-500 ${focusRing}`}
+        className={`-my-1 flex w-full cursor-pointer items-center gap-3 rounded-full py-2 text-left text-xs font-semibold text-slate-500 ${focusRing}`}
       >
         <span className="tabular-nums" title="Đã thuộc / tổng số từ đang chọn">
           <b className="text-slate-950">{known}</b> / {base.length}
@@ -986,10 +919,10 @@ function Deck({ userId }: { userId: string }) {
               className={`fc-card select-none ${flipped ? "flip" : ""} ${dir > 0 ? "in-r" : dir < 0 ? "in-l" : ""}`}
             >
               <div className="fc-face">
-                <span className={`${tag} flex items-center gap-1`}>
+                <span className={tag}>
                   {cur.l}
                   {q && data.s[cur.w] === "k" && (
-                    <CheckIcon className="h-3 w-3" />
+                    <CheckIcon className="h-3.5 w-3.5" />
                   )}
                 </span>
                 <button
@@ -1003,7 +936,7 @@ function Deck({ userId }: { userId: string }) {
                         ? "Không sao chép được"
                         : "Sao chép từ"
                   }
-                  className={`absolute right-12 top-2.5 z-[2] grid h-9 w-9 place-items-center rounded-full transition hover:bg-slate-100 hover:text-slate-950 ${copied === "ok" ? "text-emerald-600" : "text-slate-500"} ${focusRing}`}
+                  className={`${ghostBtn} absolute right-12 top-2.5 z-[2] h-9 w-9 ${copied === "ok" ? "!text-emerald-600" : ""}`}
                 >
                   {copied === "ok" ? <CheckIcon /> : <CopyIcon />}
                 </button>
@@ -1013,7 +946,7 @@ function Deck({ userId }: { userId: string }) {
                   onClick={sayIt}
                   aria-label="Phát âm"
                   title="Phát âm"
-                  className={`fc-speak absolute right-2.5 top-2.5 z-[2] grid h-9 w-9 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-950 ${talk ? "talk" : ""} ${focusRing}`}
+                  className={`${ghostBtn} fc-speak absolute right-2.5 top-2.5 z-[2] h-9 w-9 ${talk ? "talk" : ""}`}
                 >
                   <SpeakerIcon />
                 </button>
@@ -1026,29 +959,29 @@ function Deck({ userId }: { userId: string }) {
                   </p>
                 )}
                 <div className="fc-hint">
-                  <TapIcon />
+                  <TapIcon className="h-4 w-4" />
                   Chạm để lật
                 </div>
               </div>
               <div className="fc-face fc-back">
                 <span className={tag}>{cur.l}</span>
                 {!editing && (
-                  <div className="absolute right-2.5 top-2.5 z-[2] flex items-center gap-0.5">
+                  <div className="absolute right-2.5 top-2.5 z-[2] flex items-center">
                     <button
                       type="button"
                       onClick={() => setEditFor({ w: cur.w, f: "m" })}
                       aria-label={meaning ? "Sửa nghĩa" : "Thêm nghĩa"}
                       title={meaning ? "Sửa nghĩa" : "Thêm nghĩa"}
-                      className={`grid h-8 w-8 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-950 ${focusRing}`}
+                      className={`${ghostBtn} h-9 w-9 text-slate-400`}
                     >
-                      <PencilIcon />
+                      <EditIcon />
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditFor({ w: cur.w, f: "p" })}
                       aria-label={phonetic ? "Sửa phiên âm" : "Thêm phiên âm"}
                       title={phonetic ? "Sửa phiên âm" : "Thêm phiên âm"}
-                      className={`grid h-8 w-8 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-950 ${focusRing}`}
+                      className={`${ghostBtn} h-9 w-9 text-slate-400`}
                     >
                       <PhoneticIcon />
                     </button>
@@ -1059,9 +992,9 @@ function Deck({ userId }: { userId: string }) {
                         explain ? "Sửa giải thích" : "Thêm giải thích"
                       }
                       title={explain ? "Sửa giải thích" : "Thêm giải thích"}
-                      className={`grid h-8 w-8 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-950 ${focusRing}`}
+                      className={`${ghostBtn} h-9 w-9 text-slate-400`}
                     >
-                      <NoteIcon />
+                      <TextLinesIcon />
                     </button>
                   </div>
                 )}
@@ -1170,21 +1103,21 @@ function Deck({ userId }: { userId: string }) {
                 {fx.k === "ok" ? (
                   <CheckIcon className="h-20 w-20" />
                 ) : (
-                  <CrossIcon className="h-20 w-20" />
+                  <CloseIcon className="h-20 w-20" />
                 )}
               </div>
             )}
           </>
         ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-[26px] border-[1.5px] border-dashed border-slate-200 text-sm text-slate-500">
-            <BookIcon />
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-[26px] border border-dashed border-slate-300 text-sm text-slate-500">
+            <BookIcon className="h-8 w-8 text-slate-300" />
             {!q && !known_view ? (
               <>
                 <span>Đã thuộc hết</span>
                 <button
                   type="button"
                   onClick={() => setView("known")}
-                  className={`mt-1 rounded-full bg-black px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700 ${focusRing}`}
+                  className={`${solidBtn} mt-1 px-4 py-2`}
                 >
                   Xem từ đã thuộc
                 </button>
@@ -1198,36 +1131,36 @@ function Deck({ userId }: { userId: string }) {
         )}
       </div>
 
-      <div className="flex items-center gap-1.5 self-center rounded-full border border-slate-200 bg-white p-1.5 shadow-[0_14px_34px_-18px_rgba(0,0,0,.28)]">
+      <div className="flex items-center justify-center gap-2">
         <button
           type="button"
           onClick={() => go(-1)}
           disabled={!cur}
           aria-label="Từ trước"
           title="Từ trước (←)"
-          className={`${ctlBtn} h-[42px] w-[42px]`}
+          className={`${ghostBtn} h-11 w-11 border border-slate-200 bg-white`}
         >
-          <ArrowLeft />
+          <ArrowLeftIcon />
         </button>
         <button
           type="button"
           onClick={() => mark("h")}
           disabled={!cur}
-          aria-label="Chưa thuộc"
           title="Chưa thuộc (↓)"
-          className={`${ctlBtn} h-14 w-14 hover:-rotate-[8deg]`}
+          className={`${outlineBtn} h-12 flex-1 px-4`}
         >
-          <CrossIcon className="h-[22px] w-[22px]" />
+          <CloseIcon />
+          Chưa thuộc
         </button>
         <button
           type="button"
           onClick={() => mark("k")}
           disabled={!cur}
-          aria-label="Đã thuộc"
           title="Đã thuộc (↑)"
-          className={`${ctlBtn} h-14 w-14 !text-slate-950 hover:rotate-[8deg] hover:!bg-slate-950 hover:!text-white`}
+          className={`${solidBtn} h-12 flex-1 px-4`}
         >
-          <CheckIcon className="h-[22px] w-[22px]" />
+          <CheckIcon />
+          Đã thuộc
         </button>
         <button
           type="button"
@@ -1235,9 +1168,9 @@ function Deck({ userId }: { userId: string }) {
           disabled={!cur}
           aria-label="Từ sau"
           title="Từ sau (→)"
-          className={`${ctlBtn} h-[42px] w-[42px]`}
+          className={`${ghostBtn} h-11 w-11 border border-slate-200 bg-white`}
         >
-          <ArrowRight />
+          <ArrowRightIcon />
         </button>
       </div>
 
@@ -1261,7 +1194,7 @@ function Deck({ userId }: { userId: string }) {
               <div className="text-2xl font-bold tabular-nums text-slate-950">
                 {stats.done}
               </div>
-              <div className="text-[11px] font-medium text-slate-500">
+              <div className="text-xs font-medium text-slate-500">
                 Đã thuộc
               </div>
             </div>
@@ -1269,7 +1202,7 @@ function Deck({ userId }: { userId: string }) {
               <div className="text-2xl font-bold tabular-nums text-slate-950">
                 {stats.left}
               </div>
-              <div className="text-[11px] font-medium text-slate-500">
+              <div className="text-xs font-medium text-slate-500">
                 Chưa thuộc
               </div>
             </div>
@@ -1277,7 +1210,7 @@ function Deck({ userId }: { userId: string }) {
               <div className="text-2xl font-bold tabular-nums text-slate-950">
                 {stats.pct}%
               </div>
-              <div className="text-[11px] font-medium text-slate-500">
+              <div className="text-xs font-medium text-slate-500">
                 Hoàn thành
               </div>
             </div>
@@ -1308,9 +1241,9 @@ function Deck({ userId }: { userId: string }) {
             {stats.rows.map((r) => (
               <div
                 key={r.l}
-                className="flex items-center gap-2 text-[11px] font-semibold text-slate-500"
+                className="flex items-center gap-2 text-xs font-semibold text-slate-500"
               >
-                <span className="w-5 text-slate-950">{r.l}</span>
+                <span className="w-6 text-slate-950">{r.l}</span>
                 <div className="h-1 flex-1 overflow-hidden rounded-full bg-slate-200">
                   <i
                     className="block h-full rounded-full bg-slate-950"
@@ -1319,7 +1252,7 @@ function Deck({ userId }: { userId: string }) {
                     }}
                   />
                 </div>
-                <span className="w-[84px] text-right tabular-nums">
+                <span className="w-[92px] text-right tabular-nums">
                   {r.known} / {r.total}
                   <span className="ml-1 font-normal opacity-60">
                     ({r.total ? Math.round((r.known / r.total) * 100) : 0}%)
@@ -1336,12 +1269,12 @@ function Deck({ userId }: { userId: string }) {
   if (pipWin) {
     return (
       <div className="mx-auto flex w-full max-w-md flex-col items-center gap-3 rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-        <PipIcon />
+        <PipIcon className="h-6 w-6 text-slate-400" />
         <p>Thẻ học đang hiển thị ở cửa sổ nổi.</p>
         <button
           type="button"
           onClick={closePip}
-          className={`rounded-full bg-black px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700 ${focusRing}`}
+          className={`${solidBtn} px-4 py-2`}
         >
           Đưa thẻ về trang
         </button>

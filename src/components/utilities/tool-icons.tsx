@@ -10,7 +10,7 @@ function Svg({ className = "h-5 w-5", children }: IconProps & { children: React.
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className={className}
+      className={`shrink-0 ${className}`}
     >
       {children}
     </svg>
@@ -331,5 +331,70 @@ export const TranslateIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M4 5h9M8.5 3v2M6 5c.5 3.5 3 6.5 6.5 8M12 5c-.5 3.5-3.5 6.5-8 8" />
     <path d="m12.5 21 4-9 4 9M14 18h5" />
+  </Svg>
+);
+
+/* ---- Bộ icon cho mục Học tiếng Anh (cùng nét 1.7, lưới 24px như các icon trên) ---- */
+
+export const ArrowLeftIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M19 12H5m6-6-6 6 6 6" />
+  </Svg>
+);
+
+export const SpeakerIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M11 5 6.5 9H3.5v6h3L11 19z" />
+    <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />
+  </Svg>
+);
+
+export const ShuffleIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 7h3c4.5 0 5 10 10 10h5M3 17h3c1.6 0 2.8-.8 3.7-2M21 7h-5c-1.6 0-2.8.8-3.7 2" />
+    <path d="m18 4 3 3-3 3M18 14l3 3-3 3" />
+  </Svg>
+);
+
+export const PipIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="5" width="18" height="14" rx="3" />
+    <rect x="12" y="11.5" width="6" height="4" rx="1" />
+  </Svg>
+);
+
+export const TapIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L4 14.5a1.5 1.5 0 0 1 2.4-1.7L9 15" />
+  </Svg>
+);
+
+export const PhoneticIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M14 4 8.5 20M8 9H5m14 6h-3" />
+  </Svg>
+);
+
+export const TextLinesIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5 7h14M5 12h14M5 17h9" />
+  </Svg>
+);
+
+export const ChartIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5 20V11M12 20V5M19 20v-6" />
+  </Svg>
+);
+
+export const FormulaIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M18 5.5H7.5l5 6.5-5 6.5H18" />
+  </Svg>
+);
+
+export const RotateBackIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5" />
   </Svg>
 );
