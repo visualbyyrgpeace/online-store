@@ -1521,9 +1521,9 @@ export function Studio3DUtility() {
   const [hasLabel, setHasLabel] = useState(false);
   const [waterHex, setWaterHex] = useState("#bfe6ff");
   const [waterDensity, setWaterDensity] = useState(0.5);
-  const [, setWaterTouched] = useState(false);
+  const [waterTouched, setWaterTouched] = useState(false);
   const [capHex, setCapHex] = useState("#111827");
-  const [, setCapTouched] = useState(false);
+  const [capTouched, setCapTouched] = useState(false);
   const [capFinish, setCapFinish] = useState<CapFinish>(DEFAULT_CAP_FINISH);
 
   // Thư viện vật liệu (Admin chỉnh sẵn, mọi người chọn nhanh)
@@ -2456,8 +2456,6 @@ export function Studio3DUtility() {
     if (!pending) return;
     const composed = composeLabel(pending.canvas, dialogAspect, placement, frameBg);
     if (applyLabelCanvas(composed)) {
-      const old = labelSession.current;
-      if (old && old.url !== pending.url) URL.revokeObjectURL(old.url);
       labelSession.current = { canvas: pending.canvas, url: pending.url, name: pending.name, placement, bg: frameBg };
       say("Đã thay nhãn chai.");
       if (labelIdsRef.current[0] !== undefined) chooseMat(labelIdsRef.current[0]);
@@ -2477,7 +2475,6 @@ export function Studio3DUtility() {
     if (!store) return;
     for (const id of labelIdsRef.current) restoreImage(store, id);
     labelCanvasRef.current = null;
-    if (labelSession.current) URL.revokeObjectURL(labelSession.current.url);
     labelSession.current = null;
     setLabelOn(false);
     setAdjust(DEFAULT_ADJUST);
@@ -2607,7 +2604,6 @@ export function Studio3DUtility() {
     for (const e of tunesRef.current) resetTune(e);
     setTunes(tunesRef.current.map(tuneInfo));
     labelCanvasRef.current = null;
-    if (labelSession.current) URL.revokeObjectURL(labelSession.current.url);
     labelSession.current = null;
     setLabelOn(false);
     setAdjust(DEFAULT_ADJUST);
@@ -2651,6 +2647,152 @@ export function Studio3DUtility() {
     resetView();
     say("Đã đặt lại tất cả.");
   };
+
+  /* ----- lịch sử: hoàn tác / làm lại (giữ tối đa HISTORY_MAX bước) ----- */
+
+  const HISTORY_MAX = 10;
+  const historyRef = useRef<{ viewer: Viewer | null; steps: { sig: string; data: ReturnType<typeof takeSnapshot> }[]; at: number; restored: boolean }>({ viewer: null, steps: [], at: 0, restored: false });
+  const canvasIds = useRef(new WeakMap<HTMLCanvasElement, number>());
+  const [historyNav, setHistoryNav] = useState({ undo: false, redo: false });
+
+  const takeSnapshot = () => {
+    const mats = storeRef.current?.mats ?? [];
+    return {
+      tunes: tunesRef.current.map((e) => ({ id: e.id, kind: e.kind, params: { ...e.params }, df: e.densityFactor, over: { ...e.over } })),
+      plain: mats.flatMap((m, id) => (tunesRef.current.some((t) => t.mat === m) ? [] : [{ id, values: readPlain(m) }])),
+      hidden: [...hidden],
+      label: { canvas: labelCanvasRef.current, session: labelSession.current, adjust: { ...adjust } },
+      cap: { hex: capHex, finish: { ...capFinish }, touched: capTouched, keep: capKeepRef.current, keepFinish: capFinishKeepRef.current },
+      water: { hex: waterHex, density: waterDensity, touched: waterTouched, keep: { ...waterKeepRef.current } },
+      scene: { bgHex, bgTransparent, exposure, light: { ...light }, shade: { ...shade } },
+    };
+  };
+
+  const signature = (d: ReturnType<typeof takeSnapshot>) => {
+    const c = d.label.canvas;
+    if (c && !canvasIds.current.has(c)) canvasIds.current.set(c, Math.random());
+    return JSON.stringify({ ...d, label: { id: c ? canvasIds.current.get(c) : 0, adjust: d.label.adjust } });
+  };
+
+  const syncNav = () => {
+    const h = historyRef.current;
+    const next = { undo: h.at > 0, redo: h.at < h.steps.length - 1 };
+    setHistoryNav((n) => (n.undo === next.undo && n.redo === next.redo ? n : next));
+  };
+
+  const recordStep = () => {
+    const v = viewerRef.current;
+    if (!v || phase !== "ready") return;
+    const h = historyRef.current;
+    const data = takeSnapshot();
+    const step = { sig: signature(data), data };
+    if (h.viewer !== v) {
+      historyRef.current = { viewer: v, steps: [step], at: 0, restored: false };
+    } else if (h.restored) {
+      h.steps[h.at] = step;
+      h.restored = false;
+    } else if (h.steps[h.at]?.sig !== step.sig) {
+      h.steps = [...h.steps.slice(0, h.at + 1), step].slice(-(HISTORY_MAX + 1));
+      h.at = h.steps.length - 1;
+    }
+    syncNav();
+  };
+
+  // ghi một bước khi người dùng ngừng thao tác (kéo thanh trượt chỉ tính một bước)
+  useEffect(() => {
+    const timer = window.setTimeout(recordStep, 350);
+    return () => window.clearTimeout(timer);
+  });
+
+  const restoreSnapshot = (d: ReturnType<typeof takeSnapshot>) => {
+    const v = viewerRef.current;
+    const store = storeRef.current;
+    if (!v || !store) return;
+    for (const t of d.tunes) {
+      const e = tunesRef.current.find((x) => x.id === t.id);
+      if (!e) continue;
+      e.kind = t.kind;
+      e.params = { ...t.params };
+      e.densityFactor = t.df;
+      e.over = { ...t.over };
+      applyTune(e);
+    }
+    setTunes(tunesRef.current.map(tuneInfo));
+    if (d.label.canvas !== labelCanvasRef.current) {
+      if (d.label.canvas) applyLabelCanvas(d.label.canvas);
+      else {
+        for (const id of labelIdsRef.current) restoreImage(store, id);
+        labelCanvasRef.current = null;
+        setLabelOn(false);
+      }
+    }
+    labelSession.current = d.label.session;
+    setAdjust(d.label.adjust);
+    if (d.label.canvas) for (const id of labelIdsRef.current) adjustImage(store, id, d.label.adjust);
+    for (const { id, values } of d.plain) {
+      const m = store.mats[id];
+      if (!m) continue;
+      applyPlainValues(m, values);
+      plainKeepRef.current.set(id, values);
+    }
+    const hide = new Set(d.hidden);
+    const show = (nodes: OutlineNode[]) => {
+      for (const n of nodes) {
+        setNodeVisible(n, !hide.has(n.key));
+        show(n.children);
+      }
+    };
+    show(outline);
+    setHidden(hide);
+    setCapHex(d.cap.hex);
+    setCapFinish(d.cap.finish);
+    setCapTouched(d.cap.touched);
+    capKeepRef.current = d.cap.keep;
+    capFinishKeepRef.current = d.cap.keepFinish;
+    setWaterHex(d.water.hex);
+    setWaterDensity(d.water.density);
+    setWaterTouched(d.water.touched);
+    waterKeepRef.current = { ...d.water.keep };
+    setBgHex(d.scene.bgHex);
+    setBgTransparent(d.scene.bgTransparent);
+    applyBackground(d.scene.bgHex, d.scene.bgTransparent);
+    setExposure(d.scene.exposure);
+    v.renderer.toneMappingExposure = d.scene.exposure;
+    lightRef.current = d.scene.light;
+    setLight(d.scene.light);
+    applyLight(v, d.scene.light);
+    changeShade(d.scene.shade);
+    refreshPlain(activeMat);
+    setActivePreset({});
+  };
+
+  const stepHistory = (dir: -1 | 1) => {
+    recordStep(); // ghi nốt thao tác vừa làm trước khi lùi / tiến
+    const h = historyRef.current;
+    const target = h.steps[h.at + dir];
+    if (!target || h.viewer !== viewerRef.current) return;
+    h.at += dir;
+    h.restored = true;
+    restoreSnapshot(target.data);
+    syncNav();
+  };
+
+  // Ctrl/Cmd + Z: hoàn tác, Ctrl/Cmd + Shift + Z hoặc Ctrl + Y: làm lại
+  const stepRef = useRef(stepHistory);
+  useEffect(() => {
+    stepRef.current = stepHistory;
+  });
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (!(e.ctrlKey || e.metaKey) || (k !== "z" && k !== "y")) return;
+      if ((e.target as HTMLElement | null)?.closest("input[type=text], input[type=number], textarea")) return;
+      e.preventDefault();
+      stepRef.current(k === "y" || e.shiftKey ? 1 : -1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   /* ----- xuất ảnh ----- */
 
@@ -3243,6 +3385,16 @@ export function Studio3DUtility() {
       >
         {/* ===== Nổi trên khung 3D (góc trên trái): đặt lại ===== */}
         <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-white/90 backdrop-blur p-1">
+          <button type="button" disabled={!ready || !historyNav.undo} onClick={() => stepHistory(-1)} title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác (Ctrl+Z)" className={iconBtn}>
+            <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M19 12H5M11 6l-6 6 6 6" />
+            </svg>
+          </button>
+          <button type="button" disabled={!ready || !historyNav.redo} onClick={() => stepHistory(1)} title="Làm lại (Ctrl+Y)" aria-label="Làm lại (Ctrl+Y)" className={iconBtn}>
+            <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </button>
           <button type="button" disabled={!ready} onClick={resetAll} title="Đặt lại tất cả" aria-label="Đặt lại tất cả" className={iconBtn}>
             <RefreshIcon className="h-[18px] w-[18px]" />
           </button>
