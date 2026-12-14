@@ -131,8 +131,7 @@ const btnPrimary =
  * Ảnh nhãn đã tải lên được CỐ ĐỊNH ở giữa vùng làm việc (không kéo, không giãn). Thứ được kéo là
  * KHUNG UV (khung "KHUNG NHÃN" có hình UV bên trong): kéo thân để dời, kéo góc để đổi cỡ giữ nguyên
  * tỉ lệ khung, kéo cạnh để chỉnh riêng từng chiều, hai ngón / lăn chuột để phóng to thu nhỏ.
- * Phần ảnh nằm trong khung UV là phần được in lên chai. Chỉ còn nút "Vừa vặn" = khung UV khít đúng
- * mép ảnh nhãn.
+ * Phần ảnh nằm trong khung UV là phần được in lên chai. Khung không được kéo ra ngoài mép ảnh.
  *
  * Bên trong, vị trí khung được đổi qua lại với LabelRect (vị trí ảnh trong khung UV, đơn vị % khung)
  * nên phần xuất texture / lưu phiên không phải đổi gì.
@@ -229,9 +228,6 @@ const HANDLES: { id: Handle; left: string; top: string; cursor: string }[] = [
   { id: "se", left: "100%", top: "100%", cursor: "nwse-resize" },
   { id: "sw", left: "0%", top: "100%", cursor: "nesw-resize" },
 ];
-
-const chip =
-  "inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-800 transition hover:border-slate-900";
 
 type Gesture =
   | { kind: "drag"; mode: "move" | Handle; sx: number; sy: number; f0: LabelRect }
@@ -531,12 +527,6 @@ function LabelPlacer({
           </>
         )}
 
-        {/* thanh công cụ nổi, tối giản */}
-        <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-2xl bg-white/90 p-1.5 shadow-lg backdrop-blur" onPointerDown={(e) => e.stopPropagation()} onPointerMove={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-          <button type="button" className={chip} onClick={() => commit({ x: 0, y: 0, w: 100, h: 100 })} title="Khung UV khít đúng mép ảnh nhãn">
-            Vừa vặn
-          </button>
-        </div>
       </div>
     </div>
   );
