@@ -1472,6 +1472,7 @@ export function Studio3DUtility() {
 
   const [modelId, setModelId] = useState<string>(STUDIO_MODELS[0]?.id ?? "");
   const [phase, setPhase] = useState<Phase>("loading");
+  const [progress, setProgress] = useState(0); // phần trăm đã tải (0..100), chỉ dùng khi phase = "loading"
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -1696,6 +1697,7 @@ export function Studio3DUtility() {
           /* không chụp được thì đổi mẫu như bình thường */
         }
       }
+      setProgress(0);
       setPhase("loading");
       teardown();
       try {
@@ -1705,14 +1707,32 @@ export function Studio3DUtility() {
         const hdri = customHdriRef.current ?? model.hdri ?? DEFAULT_HDRI;
         // Tải song song: bộ viewer, config, model và HDRI cùng lúc (trước đây nối đuôi nhau). Lỗi tải sẵn thì đưa URL gốc
         // cho viewer tự thử và báo lỗi như cũ.
+        // Phần trăm tính theo dung lượng (MB xấp xỉ) của từng tệp; tải tệp chiếm 0..90%, dựng mô hình là phần còn lại.
+        const weights = { viewer: 0.7, model: 1, hdri: 1.8 };
+        const done = { viewer: 0, model: 0, hdri: hdri ? 0 : 1 };
+        const track = (key: keyof typeof done) => (fraction: number) => {
+          done[key] = fraction;
+          if (token !== tokenRef.current) return;
+          const sum = done.viewer * weights.viewer + done.model * weights.model + done.hdri * weights.hdri;
+          const percent = Math.floor((sum / (weights.viewer + weights.model + weights.hdri)) * 90);
+          setProgress((p) => Math.max(p, percent)); // không để con số chạy lùi
+        };
         const [mount, cfg, glbUrl, hdriUrl] = await Promise.all([
-          loadViewer(),
+          loadViewer().then((m) => {
+            track("viewer")(1);
+            return m;
+          }),
           fetchConfigOnce(model.config).catch((): Record<string, unknown> => ({})), // thiếu config.json: dùng mặc định
-          fetchAsBlobUrl(model.glb).catch(() => model.glb),
-          hdri ? fetchAsBlobUrl(hdri.url).catch(() => hdri.url) : Promise.resolve(undefined),
+          fetchAsBlobUrl(model.glb, track("model")).catch(() => model.glb),
+          hdri ? fetchAsBlobUrl(hdri.url, track("hdri")).catch(() => hdri.url) : Promise.resolve(undefined),
         ]);
         const host = hostRef.current;
         if (!host || token !== tokenRef.current) return;
+
+        // Tải xong: dựng mô hình làm trình duyệt bận, nên cho con số 90% hiện lên trước rồi mới bắt đầu.
+        setProgress(90);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        if (token !== tokenRef.current) return;
 
         waterParamsRef.current = waterParamsFrom(cfg);
         const sceneCfg = (cfg.scene ?? {}) as Record<string, unknown>;
@@ -3455,9 +3475,20 @@ export function Studio3DUtility() {
         {switching && <div className="fixed inset-0 z-50 cursor-progress" aria-hidden="true" />}
 
         {phase === "loading" && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-20" role="status" aria-live="polite" aria-label="Đang tải">
-            <div className="h-1 w-full overflow-hidden bg-slate-200">
-              <div className="h-full w-1/3 animate-[studio-slide_1.1s_ease-in-out_infinite] rounded-full bg-black" />
+          <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-6">
+            <div className="w-full max-w-xs rounded-2xl bg-white p-5 text-center shadow-sm">
+              <p className="text-2xl font-semibold tabular-nums text-slate-900">{progress}%</p>
+              <div
+                className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200"
+                role="progressbar"
+                aria-label="Đang tải mô hình 3D"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress}
+              >
+                <div className="h-full rounded-full bg-black transition-[width] duration-200" style={{ width: `${progress}%` }} />
+              </div>
+              <p className="mt-3 text-sm text-slate-600">{progress < 90 ? "Đang tải mô hình 3D…" : "Đang dựng mô hình 3D…"}</p>
             </div>
           </div>
         )}

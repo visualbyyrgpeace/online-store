@@ -147,20 +147,62 @@ export function loadViewer(): Promise<MountFn> {
 const blobCache = new Map<string, Promise<string>>();
 const jsonCache = new Map<string, Promise<Record<string, unknown>>>();
 
+/** Phần đã tải (0..1) của từng tệp, và những nơi đang theo dõi (kể cả khi tệp đã được tải trước đó). */
+const fileProgress = new Map<string, number>();
+const fileListeners = new Map<string, Set<(f: number) => void>>();
+
+function reportProgress(url: string, f: number) {
+  fileProgress.set(url, f);
+  fileListeners.get(url)?.forEach((cb) => cb(f));
+}
+
+/** Đọc từng phần của phản hồi để biết đã tải được bao nhiêu. */
+async function readBlob(r: Response, url: string): Promise<Blob> {
+  const length = Number(r.headers.get("content-length")) || 0;
+  if (!r.body || !length) return r.blob();
+  // Máy chủ nén (gzip/br) thì content-length là dung lượng đã nén, còn dữ liệu đọc ra đã giải nén: ước lượng rộng hơn.
+  const expected = r.headers.get("content-encoding") ? length * 1.5 : length;
+  const reader = r.body.getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.byteLength;
+    reportProgress(url, Math.min(0.99, loaded / expected));
+  }
+  return new Blob(chunks, { type: r.headers.get("content-type") ?? "" });
+}
+
 /** Tải tệp một lần, trả về blob: URL. blob:/data: URL đưa vào sẽ được giữ nguyên. Lỗi thì không nhớ, lần sau thử lại. */
-export function fetchAsBlobUrl(url: string): Promise<string> {
-  if (/^(blob|data):/.test(url)) return Promise.resolve(url);
-  const hit = blobCache.get(url);
-  if (hit) return hit;
-  const p: Promise<string> = fetch(url).then(async (r) => {
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return URL.createObjectURL(await r.blob());
-  });
-  blobCache.set(url, p);
-  p.catch(() => {
-    if (blobCache.get(url) === p) blobCache.delete(url);
-  });
-  return p;
+export function fetchAsBlobUrl(url: string, onProgress?: (fraction: number) => void): Promise<string> {
+  if (/^(blob|data):/.test(url)) {
+    onProgress?.(1);
+    return Promise.resolve(url);
+  }
+  if (onProgress) {
+    let set = fileListeners.get(url);
+    if (!set) fileListeners.set(url, (set = new Set()));
+    set.add(onProgress);
+    onProgress(fileProgress.get(url) ?? 0);
+  }
+  let p = blobCache.get(url);
+  if (!p) {
+    const q: Promise<string> = fetch(url).then(async (r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const blob = await readBlob(r, url);
+      reportProgress(url, 1);
+      return URL.createObjectURL(blob);
+    });
+    p = q;
+    blobCache.set(url, q);
+    q.catch(() => {
+      if (blobCache.get(url) === q) blobCache.delete(url);
+      fileProgress.delete(url);
+    });
+  }
+  return onProgress ? p.finally(() => fileListeners.get(url)?.delete(onProgress)) : p;
 }
 
 /** Đọc config.json một lần (trả về bản sao để nơi dùng có sửa cũng không ảnh hưởng lần sau). */
