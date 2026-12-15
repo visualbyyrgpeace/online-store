@@ -29,8 +29,12 @@ export type StudioModel = {
   capMesh: string;
 };
 
-/** HDRI mặc định cho mọi mẫu (bản 2K rút gọn từ buikslotermeerplein_4k.exr). */
-export const DEFAULT_HDRI: NonNullable<StudioModel["hdri"]> = { url: `${BASE}/3d-studio/hdri/studio.exr`, type: "exr" };
+/**
+ * HDRI mặc định cho mọi mẫu: bản 1K (1024x512, ~1.8MB) rút gọn từ studio.exr 2K (7MB).
+ * Ánh sáng môi trường chỉ cần độ phân giải thấp (viewer tự lọc thành PMREM), nên nhẹ hơn ~4 lần mà nhìn gần như y hệt.
+ * Muốn quay lại bản 2K: đổi tên tệp thành studio.exr.
+ */
+export const DEFAULT_HDRI: NonNullable<StudioModel["hdri"]> = { url: `${BASE}/3d-studio/hdri/studio-1k.exr`, type: "exr" };
 
 const folder = (id: string) => `${ROOT}/${id}`;
 

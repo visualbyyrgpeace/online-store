@@ -138,6 +138,64 @@ export function loadViewer(): Promise<MountFn> {
   return viewerScript;
 }
 
+/* ---------- tải trước & dùng lại dữ liệu ---------- */
+
+/*
+ * viewer.js tự tải HDRI xong mới tải model (nối đuôi nhau). Ở đây ta tải sẵn cả hai song song, giữ trong bộ nhớ
+ * rồi đưa blob: URL cho viewer, nên viewer đọc ngay, không tải lại; đổi chai hoặc đổi HDRI cũng không tải lần hai.
+ */
+const blobCache = new Map<string, Promise<string>>();
+const jsonCache = new Map<string, Promise<Record<string, unknown>>>();
+
+/** Tải tệp một lần, trả về blob: URL. blob:/data: URL đưa vào sẽ được giữ nguyên. Lỗi thì không nhớ, lần sau thử lại. */
+export function fetchAsBlobUrl(url: string): Promise<string> {
+  if (/^(blob|data):/.test(url)) return Promise.resolve(url);
+  const hit = blobCache.get(url);
+  if (hit) return hit;
+  const p: Promise<string> = fetch(url).then(async (r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return URL.createObjectURL(await r.blob());
+  });
+  blobCache.set(url, p);
+  p.catch(() => {
+    if (blobCache.get(url) === p) blobCache.delete(url);
+  });
+  return p;
+}
+
+/** Đọc config.json một lần (trả về bản sao để nơi dùng có sửa cũng không ảnh hưởng lần sau). */
+export function fetchConfigOnce(url: string): Promise<Record<string, unknown>> {
+  if (/^(blob|data):/.test(url)) return fetch(url).then((r) => r.json() as Promise<Record<string, unknown>>);
+  let p = jsonCache.get(url);
+  if (!p) {
+    const q: Promise<Record<string, unknown>> = fetch(url).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json() as Promise<Record<string, unknown>>;
+    });
+    p = q;
+    jsonCache.set(url, q);
+    q.catch(() => {
+      if (jsonCache.get(url) === q) jsonCache.delete(url);
+    });
+  }
+  return p.then((c) => structuredClone(c));
+}
+
+/** Tải trước mẫu chai (glb + config) khi người dùng rê chuột vào, để bấm là hiện ngay. */
+export function prefetchModelAssets(m: { glb: string; config: string }) {
+  void fetchAsBlobUrl(m.glb).catch(() => {});
+  void fetchConfigOnce(m.config).catch(() => {});
+}
+
+/** Máy yếu (ít nhân CPU / ít RAM / màn cảm ứng): mặc định dùng chế độ nhẹ cho mượt. */
+export function isWeakDevice(): boolean {
+  const n = navigator as Navigator & { deviceMemory?: number };
+  const cores = n.hardwareConcurrency ?? 8;
+  const mem = n.deviceMemory ?? 8;
+  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  return cores <= 4 || mem <= 4 || touch;
+}
+
 export function webglAvailable(): boolean {
   try {
     const c = document.createElement("canvas");

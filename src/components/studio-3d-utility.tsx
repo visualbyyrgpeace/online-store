@@ -13,14 +13,18 @@ import {
   densityFactor,
   disposeModel,
   exportFileName,
+  fetchAsBlobUrl,
+  fetchConfigOnce,
   findPartIds,
   flyTo,
   friendlyLoadError,
+  isWeakDevice,
   labelAspect,
   labelMeshes,
   loadViewer,
   maxRenderSize,
   pointerHitsMeshes,
+  prefetchModelAssets,
   prepareImage,
   prettyName,
   readPose,
@@ -1698,21 +1702,20 @@ export function Studio3DUtility() {
         if (!webglAvailable()) {
           throw new Error("no_webgl");
         }
-        const mount = await loadViewer();
+        const hdri = customHdriRef.current ?? model.hdri ?? DEFAULT_HDRI;
+        // Tải song song: bộ viewer, config, model và HDRI cùng lúc (trước đây nối đuôi nhau). Lỗi tải sẵn thì đưa URL gốc
+        // cho viewer tự thử và báo lỗi như cũ.
+        const [mount, cfg, glbUrl, hdriUrl] = await Promise.all([
+          loadViewer(),
+          fetchConfigOnce(model.config).catch((): Record<string, unknown> => ({})), // thiếu config.json: dùng mặc định
+          fetchAsBlobUrl(model.glb).catch(() => model.glb),
+          hdri ? fetchAsBlobUrl(hdri.url).catch(() => hdri.url) : Promise.resolve(undefined),
+        ]);
         const host = hostRef.current;
         if (!host || token !== tokenRef.current) return;
 
-        let cfg: Record<string, unknown> = {};
-        try {
-          const r = await fetch(model.config);
-          if (r.ok) cfg = (await r.json()) as Record<string, unknown>;
-        } catch {
-          /* thiếu config.json: dùng mặc định */
-        }
         waterParamsRef.current = waterParamsFrom(cfg);
         const sceneCfg = (cfg.scene ?? {}) as Record<string, unknown>;
-
-        const hdri = customHdriRef.current ?? model.hdri ?? DEFAULT_HDRI;
         // viewer.js tự quay về ánh sáng studio khi không đọc được HDRI (chỉ ghi console.warn),
         // nên bắt lại cảnh báo đó để báo cho người dùng thay vì im lặng.
         const hdriFlag = { failed: false };
@@ -1726,8 +1729,8 @@ export function Studio3DUtility() {
         let v: Viewer;
         try {
           v = await mount(host, {
-            glb: model.glb,
-            hdri: hdri?.url,
+            glb: glbUrl,
+            hdri: hdriUrl,
             hdriType: hdri?.type,
             config: {
               ...cfg,
@@ -1896,6 +1899,11 @@ export function Studio3DUtility() {
 
   useEffect(() => {
     const first = STUDIO_MODELS[0];
+    // máy yếu / màn cảm ứng: mở sẵn chế độ nhẹ (bấm nút "nhẹ" trên thanh công cụ để tắt)
+    if (isWeakDevice()) {
+      setLite(true);
+      settings.current.lite = true;
+    }
     const t = window.setTimeout(() => {
       if (first) void loadModel(first);
       else {
@@ -3532,6 +3540,8 @@ export function Studio3DUtility() {
                         type="button"
                         aria-pressed={on}
                         disabled={busy}
+                        onPointerEnter={() => prefetchModelAssets(m)}
+                        onFocus={() => prefetchModelAssets(m)}
                         onClick={() => {
                           if (on && phase === "ready") return;
                           if (adminLoaded) snapshotAdmin(); // giữ các chỉnh đang làm để mở lại sau
