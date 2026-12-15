@@ -109,6 +109,16 @@ export const STUDIO_MODELS: StudioModel[] = [
     labelMesh: "label",
     capMesh: "lid",
   },
+  {
+    id: "500ml-pet-bottle",
+    name: "500ml PET Bottle",
+    description: "500ml PET bottle.",
+    glb: `${folder("500ml-pet-bottle")}/model.glb`,
+    config: `${folder("500ml-pet-bottle")}/config.json`,
+    thumb: `${folder("500ml-pet-bottle")}/thumb.png`,
+    labelMesh: "label",
+    capMesh: "lid",
+  },
 ];
 
 /** Màu thương hiệu và tên hiển thị của trang. */

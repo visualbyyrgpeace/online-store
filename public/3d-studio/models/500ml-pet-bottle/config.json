@@ -1,0 +1,74 @@
+{
+  "app": "material-studio",
+  "version": 2,
+  "scene": {
+    "env": "hdri",
+    "envGain": 1,
+    "exposure": 1,
+    "tone": "Neutral",
+    "bgMode": "color",
+    "bg": "#ffffff",
+    "backdrop": "none",
+    "autoRotate": false,
+    "wire": false,
+    "hdriBg": false
+  },
+  "camera": {
+    "position": [
+      9.846470683289155,
+      7.9650373274487265,
+      19.335650036571714
+    ],
+    "target": [
+      -0.0008413195610046388,
+      3.637479805041379,
+      0.00001227855682373047
+    ],
+    "fov": 30
+  },
+  "materials": [
+    {
+      "name": "plastic",
+      "kind": "plastic",
+      "params": {
+        "color": "#ffffff",
+        "roughness": 0.65,
+        "clearcoat": 0.6,
+        "clearcoatRoughness": 0.58,
+        "specular": 1,
+        "ior": 1.46,
+        "sheen": 0,
+        "transmission": 0,
+        "thickness": 0.05,
+        "absorb": 0.3,
+        "opacity": 1,
+        "double": false
+      }
+    },
+    {
+      "name": "water",
+      "kind": "water",
+      "params": {
+        "color": "#ff9faf",
+        "exact": true,
+        "tint": 0.35,
+        "absorb": 0.5,
+        "thickness": 0.7,
+        "ior": 1.333,
+        "roughness": 0.02,
+        "specular": 1,
+        "double": true,
+        "turbidity": 0,
+        "deepSat": 0,
+        "surface": 0,
+        "chord": 0,
+        "bend": 1,
+        "hue": 0,
+        "sat": 1,
+        "light": 1,
+        "deepColor": "",
+        "scatterColor": ""
+      }
+    }
+  ]
+}
