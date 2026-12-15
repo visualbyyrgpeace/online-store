@@ -200,3 +200,32 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .fc-card, .fc-card *, .fc-stamp, .fc-pc { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Khối lập phương của màn hình tải 3D Studio. Xoay bằng CSS nên vẫn chạy khi JavaScript đang bận. */
+.cube-loader {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  transform-style: preserve-3d;
+  transform: rotateX(-24deg) rotateY(35deg);
+  animation: cube-spin 6s linear infinite;
+}
+.cube-loader i {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid #111;
+  opacity: 0.85;
+}
+.cube-loader b {
+  position: absolute;
+  inset: 0;
+  background: #111;
+  transform-origin: bottom;
+}
+@keyframes cube-spin {
+  from { transform: rotateX(-24deg) rotateY(35deg); }
+  to { transform: rotateX(-24deg) rotateY(395deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cube-loader { animation: none; }
+}

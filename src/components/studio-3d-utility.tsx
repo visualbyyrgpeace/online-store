@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
+import { CubeLoader } from "@/components/cube-loader";
 import { StudioColorSwatch } from "@/components/studio-3d-color-picker";
 import {
   DEFAULT_ADJUST,
@@ -1690,6 +1691,7 @@ export function Studio3DUtility() {
           await img.decode();
           if (token !== tokenRef.current) return;
           setSnap({ url });
+          setProgress(0);
           setPhase("loading");
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           if (token !== tokenRef.current) return;
@@ -3476,20 +3478,7 @@ export function Studio3DUtility() {
 
         {phase === "loading" && (
           <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-6">
-            <div className="w-full max-w-xs rounded-2xl bg-white p-5 text-center shadow-sm">
-              <p className="text-2xl font-semibold tabular-nums text-slate-900">{progress}%</p>
-              <div
-                className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200"
-                role="progressbar"
-                aria-label="Đang tải mô hình 3D"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={progress}
-              >
-                <div className="h-full rounded-full bg-black transition-[width] duration-200" style={{ width: `${progress}%` }} />
-              </div>
-              <p className="mt-3 text-sm text-slate-600">{progress < 90 ? "Đang tải mô hình 3D…" : "Đang dựng mô hình 3D…"}</p>
-            </div>
+            <CubeLoader progress={progress} />
           </div>
         )}
 
