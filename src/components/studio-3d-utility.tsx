@@ -3478,7 +3478,7 @@ export function Studio3DUtility() {
 
         {phase === "loading" && (
           <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-6">
-            <CubeLoader progress={progress} />
+            <CubeLoader progress={progress} delayMs={switching ? 700 : 0} />
           </div>
         )}
 

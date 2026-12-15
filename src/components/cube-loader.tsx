@@ -7,9 +7,25 @@ const SIDES = ["", "rotateY(180deg) ", "rotateY(90deg) ", "rotateY(-90deg) "];
 const CAPS = ["rotateX(90deg) ", "rotateX(-90deg) "];
 
 /** Màn hình tải: khối lập phương xoay và đầy dần theo phần trăm, không có khung nền. */
-export function CubeLoader({ progress }: { progress: number }) {
+export function CubeLoader({ progress, delayMs = 0 }: { progress: number; delayMs?: number }) {
   const [shown, setShown] = useState(0);
   const current = useRef(0);
+  const [visible, setVisible] = useState(delayMs === 0);
+  const latest = useRef(progress);
+
+  useEffect(() => {
+    latest.current = progress;
+  }, [progress]);
+
+  // Có delayMs (đổi mẫu): chỉ hiện nếu hết thời gian chờ mà tệp vẫn chưa tải xong. Tải nhanh thì không hiện gì,
+  // tránh chớp. Đã tải xong (từ 90%) thì chỉ còn dựng mô hình, cũng không bật lên nữa.
+  useEffect(() => {
+    if (delayMs === 0) return;
+    const t = window.setTimeout(() => {
+      if (latest.current < 90) setVisible(true);
+    }, delayMs);
+    return () => window.clearTimeout(t);
+  }, [delayMs]);
 
   // Con số thật tăng theo từng nấc: cho giá trị hiển thị đuổi theo từ từ để nhìn mượt.
   useEffect(() => {
@@ -28,6 +44,7 @@ export function CubeLoader({ progress }: { progress: number }) {
     return () => cancelAnimationFrame(raf);
   }, [progress]);
 
+  if (!visible) return null;
   const percent = Math.round(shown);
   return (
     <div
