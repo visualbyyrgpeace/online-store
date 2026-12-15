@@ -12,8 +12,6 @@ import {
   collectParts,
   densityFactor,
   disposeModel,
-  applyShading,
-  DEFAULT_SHADE,
   exportFileName,
   findPartIds,
   flyTo,
@@ -39,7 +37,6 @@ import {
   type ImageAdjust,
   type OutlineNode,
   type PartStore,
-  type ShadeState,
   type ViewName,
   type Viewer,
   type WaterParams,
@@ -1530,8 +1527,6 @@ export function Studio3DUtility() {
   const [exposure, setExposure] = useState(1);
   const [autoRotate, setAutoRotate] = useState(false);
   const [lite, setLite] = useState(false);
-  const [shade, setShade] = useState<ShadeState>(DEFAULT_SHADE);
-  const shadeRef = useRef<ShadeState>(DEFAULT_SHADE);
   const [tab, setTab] = useState<TabId>("model");
   const [showGrid, setShowGrid] = useState(true);
   const [showAxes, setShowAxes] = useState(true);
@@ -1866,7 +1861,6 @@ export function Studio3DUtility() {
         v.renderer.toneMappingExposure = s.exposure;
         v.controls.autoRotate = s.autoRotate;
         if (s.lite) v.setQuality?.("light");
-        if (shadeRef.current.smooth) applyShading(v.root, shadeRef.current);
         lightBaseRef.current = {
           gain: typeof sceneCfg.envGain === "number" ? sceneCfg.envGain : 1,
           rotate: 0,
@@ -2505,14 +2499,6 @@ export function Studio3DUtility() {
   const getLabelMeshes = useCallback(() => labelMeshesRef.current ?? [], []);
   const getViewer = useCallback(() => viewerRef.current, []);
 
-  const changeShade = (patch: Partial<ShadeState>) => {
-    const next = { ...shadeRef.current, ...patch };
-    shadeRef.current = next;
-    setShade(next);
-    const v = viewerRef.current;
-    if (v) applyShading(v.root, next);
-  };
-
   const changeLite = (on: boolean) => {
     setLite(on);
     viewerRef.current?.setQuality?.(on ? "light" : "high");
@@ -2637,7 +2623,7 @@ export function Studio3DUtility() {
       label: { canvas: labelCanvasRef.current, session: labelSession.current, adjust: { ...adjust } },
       cap: { hex: capHex, finish: { ...capFinish }, touched: capTouched, keep: capKeepRef.current, keepFinish: capFinishKeepRef.current },
       water: { hex: waterHex, density: waterDensity, touched: waterTouched, keep: { ...waterKeepRef.current } },
-      scene: { bgHex, bgTransparent, exposure, light: { ...light }, shade: { ...shade } },
+      scene: { bgHex, bgTransparent, exposure, light: { ...light } },
     };
   };
 
@@ -2734,7 +2720,6 @@ export function Studio3DUtility() {
     lightRef.current = d.scene.light;
     setLight(d.scene.light);
     applyLight(v, d.scene.light);
-    changeShade(d.scene.shade);
     refreshPlain(activeMat);
     setActivePreset({});
   };
@@ -3562,21 +3547,6 @@ export function Studio3DUtility() {
               </ul>
                 </BPanel>
               ))}
-            </BPanel>
-          )}
-
-          {ready && cur === "model" && (
-            <BPanel title="Shade">
-              <BCheck label="Shade Smooth" checked={shade.smooth} onChange={(on) => changeShade({ smooth: on })} />
-              <BSlider
-                label="Auto Smooth"
-                value={shade.angle}
-                min={10}
-                max={180}
-                step={1}
-                display={shade.angle >= 180 ? "Tắt (180°)" : `${shade.angle}°`}
-                onChange={(a) => changeShade({ angle: a })}
-              />
             </BPanel>
           )}
 
