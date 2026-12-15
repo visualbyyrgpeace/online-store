@@ -209,6 +209,8 @@ export function friendlyLoadError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   if (msg === "viewer_load_failed" || msg === "viewer_missing")
     return "Không tải được bộ hiển thị 3D. Hãy kiểm tra kết nối mạng rồi thử lại.";
+  if (/WebAssembly|Content Security Policy/i.test(msg))
+    return "Trình duyệt đang chặn bộ giải nén mô hình 3D. Hãy tải lại trang; nếu vẫn lỗi, hãy báo cho quản trị viên.";
   return "Không tải được mẫu chai này. Hãy kiểm tra kết nối mạng rồi thử lại.";
 }
 

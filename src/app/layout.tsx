@@ -21,7 +21,9 @@ const supabaseOrigin = process.env.NEXT_PUBLIC_SUPABASE_URL;
 // Chỉ bật ở bản build thật; chế độ dev của Next cần 'unsafe-eval'.
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://www.youtube.com https://s.ytimg.com", // Next xuất tĩnh cần script inline khởi động; YouTube cho nhạc diễn đàn
+  // Next xuất tĩnh cần script inline khởi động; YouTube cho nhạc diễn đàn.
+  // 'wasm-unsafe-eval': 3D Studio giải nén model (meshopt) bằng WebAssembly. Quyền này không cho phép eval() JavaScript.
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.youtube.com https://s.ytimg.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "media-src 'self' data: blob: https:",
