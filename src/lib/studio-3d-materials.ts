@@ -90,7 +90,7 @@ export const TUNE_FIELDS: Record<TuneKind, FieldDef[]> = {
 };
 
 export const DEFAULT_PARAMS: Record<TuneKind, TuneParams> = {
-  plastic: { color: "#2f6fe0", roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.08, specular: 1, ior: 1.46, sheen: 0, transmission: 0, thickness: 0.05, absorb: 0.3, opacity: 1, double: false },
+  plastic: { color: "#ffffff", roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.08, specular: 1, ior: 1.46, sheen: 0, transmission: 0, thickness: 0.05, absorb: 0.3, opacity: 1, double: false },
   glass: { color: "#e4f4ee", tint: 0, absorb: 0.15, thickness: 0.08, ior: 1.52, roughness: 0, specular: 1, dispersion: 0, double: true },
   water: { color: "#8fd0ff", exact: true, tint: 0.35, absorb: 0.5, thickness: 0.7, ior: 1.333, roughness: 0.02, specular: 1, double: true, turbidity: 0, deepSat: 0, surface: 0, chord: 0, bend: 1, hue: 0, sat: 1, light: 1, deepColor: "", scatterColor: "" },
 };
