@@ -57,23 +57,29 @@ function topology(mesh: Obj): Topo | null {
 function outlinePaths(topo: Topo, m: ArrayLike<number>, w: number, h: number): number[][] {
   const n = topo.pos.length / 3;
   const xy = new Float32Array(n * 2);
+  const behind = new Uint8Array(n); // đỉnh nằm sau / sát mặt phẳng camera: phép chiếu bị lật, không dùng được
   for (let i = 0; i < n; i++) {
     const x = topo.pos[i * 3] ?? 0;
     const y = topo.pos[i * 3 + 1] ?? 0;
     const z = topo.pos[i * 3 + 2] ?? 0;
     const e = (k: number) => m[k] ?? 0;
-    const cw = e(3) * x + e(7) * y + e(11) * z + e(15) || 1;
-    xy[i * 2] = (((e(0) * x + e(4) * y + e(8) * z + e(12)) / cw + 1) / 2) * w;
-    xy[i * 2 + 1] = ((1 - (e(1) * x + e(5) * y + e(9) * z + e(13)) / cw) / 2) * h;
+    const cw = e(3) * x + e(7) * y + e(11) * z + e(15);
+    if (cw <= 1e-4) behind[i] = 1;
+    const k = cw > 1e-4 ? cw : 1;
+    xy[i * 2] = (((e(0) * x + e(4) * y + e(8) * z + e(12)) / k + 1) / 2) * w;
+    xy[i * 2 + 1] = ((1 - (e(1) * x + e(5) * y + e(9) * z + e(13)) / k) / 2) * h;
   }
   const X = (i: number) => xy[i * 2] ?? 0;
   const Y = (i: number) => xy[i * 2 + 1] ?? 0;
   const front: boolean[] = [];
+  const bad: boolean[] = []; // tam giác không dùng được (có đỉnh sau camera) hoặc gần như thẳng hàng trên màn hình
   for (let t = 0; t < topo.tris.length; t += 3) {
     const a = topo.tris[t] ?? 0;
     const b = topo.tris[t + 1] ?? 0;
     const c = topo.tris[t + 2] ?? 0;
-    front.push((X(b) - X(a)) * (Y(c) - Y(a)) - (Y(b) - Y(a)) * (X(c) - X(a)) < 0);
+    const area = (X(b) - X(a)) * (Y(c) - Y(a)) - (Y(b) - Y(a)) * (X(c) - X(a));
+    front.push(area < 0);
+    bad.push(!!(behind[a] || behind[b] || behind[c]) || Math.abs(area) < 1e-3);
   }
   const links = new Map<number, number[]>();
   const link = (a: number, b: number) => {
@@ -82,8 +88,11 @@ function outlinePaths(topo: Topo, m: ArrayLike<number>, w: number, h: number): n
     else links.set(a, [b]);
   };
   for (const e of topo.edges) {
-    const f0 = front[e.tris[0] ?? 0];
-    const show = e.tris.length === 1 ? f0 : f0 !== front[e.tris[1] ?? 0];
+    const t0 = e.tris[0] ?? 0;
+    const t1 = e.tris[1] ?? 0;
+    if (bad[t0] || (e.tris.length > 1 && bad[t1])) continue;
+    const f0 = front[t0];
+    const show = e.tris.length === 1 ? f0 : f0 !== front[t1];
     if (show) {
       link(e.a, e.b);
       link(e.b, e.a);
@@ -106,7 +115,90 @@ function outlinePaths(topo: Topo, m: ArrayLike<number>, w: number, h: number): n
       paths.push(path);
     }
   }
-  return paths;
+  return tidy(paths);
+}
+
+const JOIN_PX = 3; // hai đầu nét cách nhau ≤ ngần này (px) thì nối lại thành một nét liền
+const MIN_PATH_PX = 36; // nét ngắn hơn (px) là vụn do mặt gần song song với tia nhìn: bỏ
+const SIMPLIFY_PX = 0.8; // dung sai làm trơn đường (px)
+
+const pathLength = (p: number[]) => {
+  let d = 0;
+  for (let i = 2; i < p.length; i += 2) d += Math.hypot((p[i] ?? 0) - (p[i - 2] ?? 0), (p[i + 1] ?? 0) - (p[i - 1] ?? 0));
+  return d;
+};
+
+/** Nối các nét có đầu / cuối gần nhau (nét bị đứt do đỉnh lệch vài điểm ảnh). */
+function joinPaths(paths: number[][]): number[][] {
+  const used = new Array<boolean>(paths.length).fill(false);
+  const out: number[][] = [];
+  for (let i = 0; i < paths.length; i++) {
+    if (used[i]) continue;
+    used[i] = true;
+    let cur = (paths[i] ?? []).slice();
+    for (let again = true; again; ) {
+      again = false;
+      const ex = cur[cur.length - 2] ?? 0;
+      const ey = cur[cur.length - 1] ?? 0;
+      for (let j = 0; j < paths.length; j++) {
+        if (used[j]) continue;
+        const q = paths[j] ?? [];
+        if (q.length < 4) continue;
+        const last = q.length - 2;
+        if (Math.hypot(ex - (q[0] ?? 0), ey - (q[1] ?? 0)) <= JOIN_PX) {
+          cur = cur.concat(q.slice(2));
+        } else if (Math.hypot(ex - (q[last] ?? 0), ey - (q[last + 1] ?? 0)) <= JOIN_PX) {
+          for (let k = last - 2; k >= 0; k -= 2) cur.push(q[k] ?? 0, q[k + 1] ?? 0);
+        } else continue;
+        used[j] = true;
+        again = true;
+        break;
+      }
+    }
+    out.push(cur);
+  }
+  return out;
+}
+
+/** Làm trơn đường (Ramer–Douglas–Peucker) để bỏ răng cưa nhỏ, nét đứt chạy đều hơn. */
+function simplify(p: number[]): number[] {
+  const n = p.length / 2;
+  if (n < 3) return p;
+  const keep = new Uint8Array(n);
+  keep[0] = 1;
+  keep[n - 1] = 1;
+  const stack: [number, number][] = [[0, n - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop() as [number, number];
+    const ax = p[a * 2] ?? 0;
+    const ay = p[a * 2 + 1] ?? 0;
+    const dx = (p[b * 2] ?? 0) - ax;
+    const dy = (p[b * 2 + 1] ?? 0) - ay;
+    const len = Math.hypot(dx, dy);
+    let far = -1;
+    let best = SIMPLIFY_PX;
+    for (let i = a + 1; i < b; i++) {
+      const px = (p[i * 2] ?? 0) - ax;
+      const py = (p[i * 2 + 1] ?? 0) - ay;
+      const d = len > 1e-6 ? Math.abs(px * dy - py * dx) / len : Math.hypot(px, py);
+      if (d > best) {
+        best = d;
+        far = i;
+      }
+    }
+    if (far >= 0) {
+      keep[far] = 1;
+      stack.push([a, far], [far, b]);
+    }
+  }
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) if (keep[i]) out.push(p[i * 2] ?? 0, p[i * 2 + 1] ?? 0);
+  return out;
+}
+
+function tidy(paths: number[][]): number[][] {
+  const joined = paths.length <= 400 ? joinPaths(paths) : paths;
+  return joined.filter((p) => p.length >= 4 && pathLength(p) >= MIN_PATH_PX).map(simplify);
 }
 
 /** Nhân hai ma trận 4x4 kiểu cột (như three.js). */
@@ -138,6 +230,7 @@ export function LabelOutline({ getViewer, getMeshes }: { getViewer: () => Viewer
       ctx.strokeStyle = "#000";
       ctx.lineWidth = 1.6;
       ctx.lineJoin = "round";
+      ctx.lineCap = "butt";
       ctx.setLineDash([7, 5]);
       ctx.lineDashOffset = still ? 0 : -(time / 40) % 12;
       const cam = v.camera as unknown as { projectionMatrix: { elements: number[] }; matrixWorldInverse: { elements: number[] } };
