@@ -502,13 +502,9 @@ function LabelPlacer({
         {ready && (
           <>
             {/* ảnh nhãn: cố định */}
-            {/* ảnh lặp ra xung quanh (giống Repeat của UV): ảnh gốc ở giữa, các bản lặp nối tiếp bên ngoài */}
-            <div
-              aria-label="Ảnh nhãn"
-              role="img"
-              className="pointer-events-none absolute inset-0"
-              style={{ backgroundImage: `url("${src}")`, backgroundRepeat: "repeat", backgroundSize: `${iW}px ${iH}px`, backgroundPosition: `${iL}px ${iT}px` }}
-            />
+            {/* ảnh nhãn: cố định, chỉ hiện một bản (phần lặp ra ngoài ảnh chỉ áp dụng khi xuất texture, không vẽ trên giao diện) */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt="Ảnh nhãn" draggable={false} style={{ left: iL, top: iT, width: iW, height: iH }} className="pointer-events-none absolute max-w-none object-fill" />
 
             {/* KHUNG UV: phần nằm trong khung được in lên chai, phần ngoài khung bị làm mờ */}
             <div
