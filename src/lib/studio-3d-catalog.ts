@@ -119,6 +119,17 @@ export const STUDIO_MODELS: StudioModel[] = [
     labelMesh: "label",
     capMesh: "lid",
   },
+  {
+    id: "500ml-pet-04",
+    name: "500ml PP Bottle",
+    description: "500ml PP bottle.",
+    glb: `${folder("500ml-pet-04")}/model.glb`,
+    config: `${folder("500ml-pet-04")}/config.json`,
+    thumb: `${folder("500ml-pet-04")}/thumb.png`,
+    labelMesh: "label",
+    // chai này không có nắp riêng: tên này không khớp mesh nào nên mục Nắp tự ẩn
+    capMesh: "nap",
+  },
 ];
 
 /** Màu thương hiệu và tên hiển thị của trang. */
