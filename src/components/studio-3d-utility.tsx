@@ -134,7 +134,7 @@ const btnPrimary =
  * KHUNG UV (khung "KHUNG NHÃN" có hình UV bên trong): kéo thân để dời, kéo góc để đổi cỡ giữ nguyên
  * tỉ lệ khung, kéo cạnh để chỉnh riêng từng chiều, hai ngón / lăn chuột để phóng to thu nhỏ.
  * Phần ảnh nằm trong khung UV là phần được in lên chai. Khung được phép kéo / phóng ra ngoài mép ảnh
- * (phần khung nằm ngoài ảnh sẽ được tô bằng màu nền khi in lên chai).
+ * (phần khung nằm ngoài ảnh được lặp lại ảnh — nối với đầu bên kia như chế độ Repeat của UV trong Blender).
  *
  * Bên trong, vị trí khung được đổi qua lại với LabelRect (vị trí ảnh trong khung UV, đơn vị % khung)
  * nên phần xuất texture / lưu phiên không phải đổi gì.
@@ -192,7 +192,24 @@ function composeLabel(src: HTMLCanvasElement, frameAspect: number, r: LabelRect,
   ctx.fillRect(0, 0, W, H);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(src, (r.x / 100) * W, (r.y / 100) * H, (r.w / 100) * W, (r.h / 100) * H);
+  // Lặp ảnh (wrap / repeat như UV trong Blender): phần khung UV vượt ra ngoài ảnh sẽ nối với đầu bên kia
+  // của ảnh, không để lộ khoảng trắng. Mép các ô được làm tròn chung một đường nên không hở khe.
+  const iMin = Math.floor((0 - r.x) / r.w) - 1;
+  const iMax = Math.ceil((100 - r.x) / r.w) + 1;
+  const jMin = Math.floor((0 - r.y) / r.h) - 1;
+  const jMax = Math.ceil((100 - r.y) / r.h) + 1;
+  const MAX_TILES = 64; // chặn trường hợp ảnh quá nhỏ so với khung
+  for (let j = Math.max(jMin, -MAX_TILES); j <= Math.min(jMax, MAX_TILES); j++) {
+    const y0 = Math.round(((r.y + j * r.h) / 100) * H);
+    const y1 = Math.round(((r.y + (j + 1) * r.h) / 100) * H);
+    if (y1 <= 0 || y0 >= H || y1 <= y0) continue;
+    for (let i = Math.max(iMin, -MAX_TILES); i <= Math.min(iMax, MAX_TILES); i++) {
+      const x0 = Math.round(((r.x + i * r.w) / 100) * W);
+      const x1 = Math.round(((r.x + (i + 1) * r.w) / 100) * W);
+      if (x1 <= 0 || x0 >= W || x1 <= x0) continue;
+      ctx.drawImage(src, x0, y0, x1 - x0, y1 - y0);
+    }
+  }
   return c;
 }
 
@@ -485,8 +502,13 @@ function LabelPlacer({
         {ready && (
           <>
             {/* ảnh nhãn: cố định */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt="Ảnh nhãn" draggable={false} style={{ left: iL, top: iT, width: iW, height: iH }} className="pointer-events-none absolute max-w-none object-fill" />
+            {/* ảnh lặp ra xung quanh (giống Repeat của UV): ảnh gốc ở giữa, các bản lặp nối tiếp bên ngoài */}
+            <div
+              aria-label="Ảnh nhãn"
+              role="img"
+              className="pointer-events-none absolute inset-0"
+              style={{ backgroundImage: `url("${src}")`, backgroundRepeat: "repeat", backgroundSize: `${iW}px ${iH}px`, backgroundPosition: `${iL}px ${iT}px` }}
+            />
 
             {/* KHUNG UV: phần nằm trong khung được in lên chai, phần ngoài khung bị làm mờ */}
             <div
