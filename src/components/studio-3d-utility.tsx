@@ -133,7 +133,8 @@ const btnPrimary =
  * Ảnh nhãn đã tải lên được CỐ ĐỊNH ở giữa vùng làm việc (không kéo, không giãn). Thứ được kéo là
  * KHUNG UV (khung "KHUNG NHÃN" có hình UV bên trong): kéo thân để dời, kéo góc để đổi cỡ giữ nguyên
  * tỉ lệ khung, kéo cạnh để chỉnh riêng từng chiều, hai ngón / lăn chuột để phóng to thu nhỏ.
- * Phần ảnh nằm trong khung UV là phần được in lên chai. Khung không được kéo ra ngoài mép ảnh.
+ * Phần ảnh nằm trong khung UV là phần được in lên chai. Khung được phép kéo / phóng ra ngoài mép ảnh
+ * (phần khung nằm ngoài ảnh sẽ được tô bằng màu nền khi in lên chai).
  *
  * Bên trong, vị trí khung được đổi qua lại với LabelRect (vị trí ảnh trong khung UV, đơn vị % khung)
  * nên phần xuất texture / lưu phiên không phải đổi gì.
@@ -144,6 +145,8 @@ type Handle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 const MIN = 1; // kích thước nhỏ nhất của ảnh trong khung (% khung)
 const MAX = 1000;
 const F_MIN = 5; // khung UV nhỏ nhất (% cạnh ảnh)
+const F_MAX = 500; // khung UV lớn nhất (% cạnh ảnh) — được phép lớn hơn ảnh
+const F_KEEP = 10; // phần khung tối thiểu (% cạnh ảnh) còn chạm vào ảnh để không kéo mất khung
 const SNAP_PX = 6;
 const PREVIEW_PX = 384; // ảnh xem trước ở cột trái
 const LABEL_OUT_MAX = 8192; // cạnh dài tối đa của ảnh nhãn xuất ra làm texture (còn bị giới hạn bởi GPU)
@@ -209,25 +212,27 @@ function frameToRect(f: LabelRect): LabelRect {
   return { x: (-f.x * w) / 100, y: (-f.y * h) / 100, w: clamp(w, MIN, MAX), h: clamp(h, MIN, MAX) };
 }
 
-/** Khung UV luôn nằm trọn trong ảnh nhãn: không được vượt ra ngoài mép ảnh. */
+/** Khung UV được kéo ra ngoài mép ảnh, chỉ giữ lại một phần nhỏ còn chạm vào ảnh để không bị mất khung. */
 function clampFrame(f: LabelRect): LabelRect {
-  const w = clamp(f.w, F_MIN, 100);
-  const h = clamp(f.h, F_MIN, 100);
-  return { x: clamp(f.x, 0, 100 - w), y: clamp(f.y, 0, 100 - h), w, h };
+  const w = clamp(f.w, F_MIN, F_MAX);
+  const h = clamp(f.h, F_MIN, F_MAX);
+  const kx = Math.min(w, F_KEEP);
+  const ky = Math.min(h, F_KEEP);
+  return { x: clamp(f.x, kx - w, 100 - kx), y: clamp(f.y, ky - h, 100 - ky), w, h };
 }
 
-/** Phóng to / thu nhỏ khung quanh một điểm (% ảnh): điểm đó đứng yên trên màn hình, khung không vượt ra ngoài ảnh. */
+/** Phóng to / thu nhỏ khung quanh một điểm (% ảnh): điểm đó đứng yên trên màn hình. */
 function scaleFrame(f: LabelRect, k: number, cx: number, cy: number): LabelRect {
-  const kk = clamp(k, Math.max(F_MIN / f.w, F_MIN / f.h), Math.min(100 / f.w, 100 / f.h));
+  const kk = clamp(k, Math.max(F_MIN / f.w, F_MIN / f.h), Math.min(F_MAX / f.w, F_MAX / f.h));
   return clampFrame({ x: cx - (cx - f.x) * kk, y: cy - (cy - f.y) * kk, w: f.w * kk, h: f.h * kk });
 }
 
-/** Kéo điểm / cạnh của khung UV, không cho kéo ra ngoài mép ảnh. Góc: giữ tỉ lệ khung. Cạnh: đổi riêng một chiều. */
+/** Kéo điểm / cạnh của khung UV, được kéo ra ngoài mép ảnh. Góc: giữ tỉ lệ khung. Cạnh: đổi riêng một chiều. */
 function resizeFrame(id: Handle, f0: LabelRect, dx: number, dy: number, keepRatio: boolean): LabelRect {
   const sx = id.includes("e") ? 1 : id.includes("w") ? -1 : 0;
   const sy = id.includes("s") ? 1 : id.includes("n") ? -1 : 0;
-  const maxW = sx > 0 ? 100 - f0.x : sx < 0 ? f0.x + f0.w : f0.w;
-  const maxH = sy > 0 ? 100 - f0.y : sy < 0 ? f0.y + f0.h : f0.h;
+  const maxW = sx ? F_MAX : f0.w;
+  const maxH = sy ? F_MAX : f0.h;
   let w = clamp(f0.w + sx * dx, Math.min(F_MIN, maxW), maxW);
   let h = clamp(f0.h + sy * dy, Math.min(F_MIN, maxH), maxH);
   if (keepRatio && sx && sy) {
@@ -294,8 +299,8 @@ function LabelPlacer({
     return () => ro.disconnect();
   }, []);
 
-  // Ảnh nhãn cố định, vừa khít vùng làm việc (chừa một viền nhỏ để khung UV có chỗ kéo ra ngoài).
-  const pad = clamp(Math.min(box.w, box.h) * 0.06, 10, 36);
+  // Ảnh nhãn cố định, vừa khít vùng làm việc (chừa viền rộng để khung UV có chỗ kéo ra ngoài).
+  const pad = clamp(Math.min(box.w, box.h) * 0.12, 20, 72);
   const imgAspect = imgW / imgH;
   const iW = Math.max(1, Math.min(box.w - 2 * pad, (box.h - 2 * pad) * imgAspect));
   const iH = iW / imgAspect;
@@ -312,7 +317,7 @@ function LabelPlacer({
 
   const commit = (f: LabelRect) => onChange(frameToRect(clampFrame(f)));
 
-  // Phiên cũ / ảnh mới có thể cho khung vượt mép ảnh → kéo về trong ảnh.
+  // Phiên cũ / ảnh mới có thể cho khung lệch quá xa ảnh → kéo về cho còn chạm ảnh.
   useEffect(() => {
     const c = clampFrame(rectToFrame(rect));
     const f = rectToFrame(rect);

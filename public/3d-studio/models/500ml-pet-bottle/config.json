@@ -15,14 +15,14 @@
   },
   "camera": {
     "position": [
-      9.846470683289155,
-      7.9650373274487265,
-      19.335650036571714
+      4.179317896388236,
+      9.320502215365611,
+      19.259493045578367
     ],
     "target": [
-      -0.0008413195610046388,
-      3.637479805041379,
-      0.00001227855682373047
+      -0.0008413195610046389,
+      3.6374797727912664,
+      0.000012278556823730474
     ],
     "fov": 30
   },
@@ -32,40 +32,40 @@
       "kind": "plastic",
       "params": {
         "color": "#ffffff",
-        "roughness": 0.65,
-        "clearcoat": 0.6,
-        "clearcoatRoughness": 0.58,
+        "roughness": 0.05,
+        "clearcoat": 0,
+        "clearcoatRoughness": 0.08,
         "specular": 1,
-        "ior": 1.46,
+        "ior": 1.575,
         "sheen": 0,
-        "transmission": 0,
-        "thickness": 0.05,
-        "absorb": 0.3,
+        "transmission": 1,
+        "thickness": 0.03,
+        "absorb": 0,
         "opacity": 1,
-        "double": false
+        "double": true
       }
     },
     {
       "name": "water",
       "kind": "water",
       "params": {
-        "color": "#ff9faf",
+        "color": "#ffad16",
         "exact": true,
-        "tint": 0.35,
-        "absorb": 0.5,
-        "thickness": 0.7,
-        "ior": 1.333,
-        "roughness": 0.02,
+        "tint": 0.71,
+        "absorb": 0.66,
+        "thickness": 1.5,
+        "ior": 1.388,
+        "roughness": 0.218,
         "specular": 1,
         "double": true,
-        "turbidity": 0,
+        "turbidity": 0.94,
         "deepSat": 0,
         "surface": 0,
         "chord": 0,
-        "bend": 1,
-        "hue": 0,
-        "sat": 1,
-        "light": 1,
+        "bend": 0,
+        "hue": -4,
+        "sat": 1.26,
+        "light": 0.97,
         "deepColor": "",
         "scatterColor": ""
       }
