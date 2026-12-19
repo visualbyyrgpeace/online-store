@@ -64,6 +64,7 @@ export type Obj = {
     attributes?: {
       position?: { array: ArrayLike<number>; itemSize: number; count: number };
       normal?: { array: ArrayLike<number>; itemSize: number; count: number; needsUpdate: boolean; isInterleavedBufferAttribute?: boolean };
+      uv?: { count: number; itemSize: number; getX(i: number): number; getY(i: number): number };
     };
     index?: { array: ArrayLike<number>; count: number } | null;
   };
@@ -532,6 +533,52 @@ export function setLabelHighlight(store: PartStore, ids: number[], on: boolean) 
       hlSaved.delete(m);
     }
   }
+}
+
+/**
+ * Vùng UV mà mesh nhãn thật sự dùng, tính theo % của TOÀN BỘ ảnh texture (x, y, w, h; gốc ở góc trên trái).
+ * Mô hình chai thường chỉ dùng một phần tấm texture (chừa lề, bỏ phần nắp...), nên khung UV editor phải khớp
+ * vùng này thì ảnh đặt vào mới đúng với hình dạng chai. null = dùng cả tấm (hoặc không đọc được).
+ */
+export function labelUvRegion(root: Obj, store: PartStore, ids: number[]): { x: number; y: number; w: number; h: number } | null {
+  const meshes = labelMeshes(root, store, ids);
+  const base = ids.map((i) => store.mats[i]).map((m) => (m ? store.originals.get(m)?.map : null)).find(Boolean) ?? null;
+  const rx = base?.repeat.x || 1;
+  const ry = base?.repeat.y || 1;
+  const ox = base?.offset.x ?? 0;
+  const oy = base?.offset.y ?? 0;
+  const flipY = base ? base.flipY : false;
+  let u0 = Infinity;
+  let u1 = -Infinity;
+  let v0 = Infinity;
+  let v1 = -Infinity;
+  for (const o of meshes) {
+    const uv = o.geometry?.attributes?.uv;
+    if (!uv || uv.itemSize < 2) continue;
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i) * rx + ox;
+      const v = uv.getY(i) * ry + oy;
+      if (!Number.isFinite(u) || !Number.isFinite(v)) continue;
+      if (u < u0) u0 = u;
+      if (u > u1) u1 = u;
+      if (v < v0) v0 = v;
+      if (v > v1) v1 = v;
+    }
+  }
+  if (!Number.isFinite(u0) || !Number.isFinite(v0)) return null;
+  const eps = 0.002;
+  if (u0 < -eps || v0 < -eps || u1 > 1 + eps || v1 > 1 + eps) return null; // UV lặp / vượt [0,1]: không đoán vùng
+  u0 = Math.max(0, u0);
+  v0 = Math.max(0, v0);
+  u1 = Math.min(1, u1);
+  v1 = Math.min(1, v1);
+  const w = (u1 - u0) * 100;
+  const h = (v1 - v0) * 100;
+  if (w < 5 || h < 5) return null;
+  if (w > 98 && h > 98) return null;
+  // flipY = false (glTF): v = 0 là hàng trên của ảnh. flipY = true: ngược lại.
+  const top = flipY ? 1 - v1 : v0;
+  return { x: u0 * 100, y: top * 100, w, h };
 }
 
 /** Tỉ lệ rộng / cao của ảnh nhãn gốc (nếu đọc được). */

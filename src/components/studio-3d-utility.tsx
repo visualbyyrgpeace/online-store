@@ -21,6 +21,7 @@ import {
   friendlyLoadError,
   isWeakDevice,
   labelAspect,
+  labelUvRegion,
   labelMeshes,
   loadViewer,
   maxRenderSize,
@@ -1553,6 +1554,8 @@ export function Studio3DUtility() {
   const [confirmReset, setConfirmReset] = useState(false); // hỏi xác nhận trước khi "Đặt lại tất cả"
   const [dialogAspect, setDialogAspect] = useState(1.5);
   const dialogAspectRef = useRef(1.5);
+  /** Vùng UV thật của mesh nhãn trên toàn tấm texture (% ảnh). Khung UV editor = vùng này. */
+  const uvRegionRef = useRef<LabelRect>({ x: 0, y: 0, w: 100, h: 100 });
   useEffect(() => {
     dialogAspectRef.current = dialogAspect;
   }, [dialogAspect]);
@@ -2422,7 +2425,12 @@ export function Studio3DUtility() {
 
   const openLabelDialog = () => {
     const store = storeRef.current;
-    const asp = store ? (labelAspect(store, labelIdsRef.current) ?? 1.5) : 1.5;
+    const full = store ? (labelAspect(store, labelIdsRef.current) ?? 1.5) : 1.5;
+    const v0 = viewerRef.current;
+    const region = (store && v0 ? labelUvRegion(v0.root, store, labelIdsRef.current) : null) ?? { x: 0, y: 0, w: 100, h: 100 };
+    uvRegionRef.current = region;
+    // khung editor = vùng UV thật: tỉ lệ = tỉ lệ cả tấm × (rộng vùng / cao vùng)
+    const asp = (full * region.w) / region.h;
     dialogAspectRef.current = asp;
     setDialogAspect(asp);
     // Có khung UV (SVG): lấy đúng tỉ lệ của SVG để khung, ảnh và texture khớp nhau.
@@ -2487,7 +2495,11 @@ export function Studio3DUtility() {
   const confirmLabelDialog = () => {
     if (!pending) return;
     const gpuMax = viewerRef.current?.renderer.capabilities.maxTextureSize ?? 4096;
-    const composed = composeLabel(pending.canvas, dialogAspect, placement, frameBg, gpuMax);
+    // Ảnh được đặt theo khung = vùng UV thật; đổi sang toạ độ trên cả tấm texture rồi mới vẽ.
+    const rg = uvRegionRef.current;
+    const texAspect = (dialogAspect * rg.h) / rg.w;
+    const full: LabelRect = { x: rg.x + (placement.x * rg.w) / 100, y: rg.y + (placement.y * rg.h) / 100, w: (placement.w * rg.w) / 100, h: (placement.h * rg.h) / 100 };
+    const composed = composeLabel(pending.canvas, texAspect, full, frameBg, gpuMax);
     if (applyLabelCanvas(composed)) {
       labelSession.current = { canvas: pending.canvas, url: pending.url, name: pending.name, placement, bg: frameBg };
       say("Đã thay nhãn chai.");
