@@ -346,14 +346,6 @@ function LabelPlacer({
     return { ...f, w, x: f0.x + (f0.w - w) / 2 };
   };
 
-  // Tỉ lệ UV đổi (đổi chai, nạp SVG mới, đổi ảnh) → ép khung hiện tại về tỉ lệ mới, giữ nguyên tâm.
-  useEffect(() => {
-    const f = rectToFrame(rect);
-    if (Math.abs(f.w / f.h / frameRatio - 1) <= 0.005) return;
-    const h = f.w / frameRatio;
-    onChange(frameToRect(clampFrame({ ...f, h, y: f.y + (f.h - h) / 2 })));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frameRatio]);
 
   // Phiên cũ / ảnh mới có thể cho khung lệch quá xa ảnh → kéo về cho còn chạm ảnh.
   useEffect(() => {
@@ -453,8 +445,8 @@ function LabelPlacer({
       commit({ ...g.f0, x, y });
     } else {
       const corner = g.mode.length === 2;
-      let f = resizeFrame(g.mode, g.f0, dx, dy, corner);
-      const lock = !e.shiftKey; // giữ Shift để kéo giãn tự do (không giữ tỉ lệ UV)
+      let f = resizeFrame(g.mode, g.f0, dx, dy, corner && e.shiftKey); // góc cũng kéo tự do; giữ Shift mới khóa tỉ lệ
+      const lock = e.shiftKey; // kéo tự do; giữ Shift để khóa đúng tỉ lệ UV
       if (snap && !corner) {
         if (g.mode.includes("e")) {
           const right = snapEdge(f.x + f.w, thX, gv);
