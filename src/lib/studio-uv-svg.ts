@@ -43,3 +43,27 @@ export function cleanUvSvg(text: string): CleanSvg {
   if (svg.length > MAX_CLEAN_CHARS) throw new Error("SVG quá nặng, hãy đơn giản hoá đường vẽ rồi tải lại.");
   return { svg, aspect: vb[2]! / vb[3]! };
 }
+
+/** Tỉ lệ rộng / cao thật của SVG (theo viewBox, hoặc width / height). null nếu không đọc được. */
+export function svgAspectFromText(text: string): number | null {
+  const vb = /viewBox\s*=\s*["']\s*([-\d.eE+]+)[\s,]+([-\d.eE+]+)[\s,]+([-\d.eE+]+)[\s,]+([-\d.eE+]+)\s*["']/i.exec(text);
+  if (vb) {
+    const w = parseFloat(vb[3]!);
+    const h = parseFloat(vb[4]!);
+    if (w > 0 && h > 0) return w / h;
+  }
+  const w = parseFloat(/<svg[^>]*\swidth\s*=\s*["']([\d.]+)/i.exec(text)?.[1] ?? "");
+  const h = parseFloat(/<svg[^>]*\sheight\s*=\s*["']([\d.]+)/i.exec(text)?.[1] ?? "");
+  return w > 0 && h > 0 ? w / h : null;
+}
+
+/** Đọc tỉ lệ của SVG khung UV từ đường dẫn (blob: hoặc tệp trong /public). */
+export async function fetchUvAspect(url: string): Promise<number | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    return svgAspectFromText(await res.text());
+  } catch {
+    return null;
+  }
+}

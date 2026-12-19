@@ -96,7 +96,7 @@ import { NavTools } from "@/components/studio-3d-nav";
 import { LabelOutline } from "@/components/studio-3d-label-outline";
 import { LensRuler } from "@/components/studio-3d-lens-ruler";
 import { useAuth } from "@/hooks/use-auth";
-import { cleanUvSvg } from "@/lib/studio-uv-svg";
+import { cleanUvSvg, fetchUvAspect } from "@/lib/studio-uv-svg";
 import {
   deleteStudioPreset,
   isStudioAdmin,
@@ -292,7 +292,6 @@ function LabelPlacer({
   rect: LabelRect; // vị trí ảnh trong khung UV (giữ nguyên định dạng cũ)
   onChange: (r: LabelRect) => void;
 }) {
-  void aspect;
   const stage = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const pts = useRef(new Map<number, { x: number; y: number }>());
@@ -319,6 +318,8 @@ function LabelPlacer({
   // Ảnh nhãn cố định, vừa khít vùng làm việc (chừa viền rộng để khung UV có chỗ kéo ra ngoài).
   const pad = clamp(Math.min(box.w, box.h) * 0.12, 20, 72);
   const imgAspect = imgW / imgH;
+  // Tỉ lệ (rộng / cao, tính theo % cạnh ảnh) mà khung UV phải giữ để đúng tỉ lệ UV thật → SVG và ảnh không bị méo.
+  const frameRatio = aspect / imgAspect;
   const iW = Math.max(1, Math.min(box.w - 2 * pad, (box.h - 2 * pad) * imgAspect));
   const iH = iW / imgAspect;
   const iL = (box.w - iW) / 2;
@@ -333,6 +334,26 @@ function LabelPlacer({
   };
 
   const commit = (f: LabelRect) => onChange(frameToRect(clampFrame(f)));
+
+  /** Ép khung UV về đúng tỉ lệ UV thật (giữ điểm neo ở cạnh đối diện / giữa). */
+  const lockRatio = (mode: "move" | Handle, f: LabelRect, f0: LabelRect): LabelRect => {
+    if (mode.includes("e") || mode.includes("w")) {
+      const h = f.w / frameRatio;
+      const y = mode.includes("n") ? f0.y + f0.h - h : mode.includes("s") ? f0.y : f0.y + (f0.h - h) / 2;
+      return { ...f, h, y };
+    }
+    const w = f.h * frameRatio;
+    return { ...f, w, x: f0.x + (f0.w - w) / 2 };
+  };
+
+  // Tỉ lệ UV đổi (đổi chai, nạp SVG mới, đổi ảnh) → ép khung hiện tại về tỉ lệ mới, giữ nguyên tâm.
+  useEffect(() => {
+    const f = rectToFrame(rect);
+    if (Math.abs(f.w / f.h / frameRatio - 1) <= 0.005) return;
+    const h = f.w / frameRatio;
+    onChange(frameToRect(clampFrame({ ...f, h, y: f.y + (f.h - h) / 2 })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frameRatio]);
 
   // Phiên cũ / ảnh mới có thể cho khung lệch quá xa ảnh → kéo về cho còn chạm ảnh.
   useEffect(() => {
@@ -433,6 +454,7 @@ function LabelPlacer({
     } else {
       const corner = g.mode.length === 2;
       let f = resizeFrame(g.mode, g.f0, dx, dy, corner);
+      const lock = !e.shiftKey; // giữ Shift để kéo giãn tự do (không giữ tỉ lệ UV)
       if (snap && !corner) {
         if (g.mode.includes("e")) {
           const right = snapEdge(f.x + f.w, thX, gv);
@@ -449,6 +471,7 @@ function LabelPlacer({
           f = { ...f, h: Math.max(F_MIN, f.y + f.h - top), y: top };
         }
       }
+      if (lock) f = lockRatio(g.mode, f, g.f0);
       setGuides({ v: gv, h: gh });
       commit(f);
     }
@@ -2410,6 +2433,14 @@ export function Studio3DUtility() {
     const asp = store ? (labelAspect(store, labelIdsRef.current) ?? 1.5) : 1.5;
     dialogAspectRef.current = asp;
     setDialogAspect(asp);
+    // Có khung UV (SVG): lấy đúng tỉ lệ của SVG để khung, ảnh và texture khớp nhau.
+    if (active?.uv) {
+      void fetchUvAspect(active.uv).then((a) => {
+        if (!a) return;
+        dialogAspectRef.current = a;
+        setDialogAspect(a);
+      });
+    }
     clearPending();
     const sess = labelSession.current;
     if (sess) {
@@ -3118,7 +3149,9 @@ export function Studio3DUtility() {
         const clean = cleanUvSvg(await file.text());
         svg = clean.svg;
         const asp = dialogAspectRef.current;
-        if (Math.abs(clean.aspect / asp - 1) > 0.05) say(`Đã nhận khung UV. Lưu ý: tỉ lệ SVG (${clean.aspect.toFixed(2)}) khác tỉ lệ khung nhãn (${asp.toFixed(2)}), SVG sẽ bị kéo giãn cho vừa khung.`);
+        dialogAspectRef.current = clean.aspect;
+        setDialogAspect(clean.aspect);
+        if (Math.abs(clean.aspect / asp - 1) > 0.05) say(`Đã nhận khung UV. Tỉ lệ SVG (${clean.aspect.toFixed(2)}) khác tỉ lệ ảnh nhãn gốc (${asp.toFixed(2)}): UV editor sẽ dùng tỉ lệ của SVG để khung không bị méo.`);
         else say("Đã nhận khung UV. Mở UV editor để xem, rồi xuất gói chai.");
       } catch (err) {
         say(err instanceof Error ? err.message : "Không đọc được tệp SVG.");
