@@ -2,15 +2,40 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { safeNext } from "@/lib/next-param";
 import { fieldErrors, forgotSchema, formValues, loginSchema, registerSchema, resetSchema } from "@/lib/validation";
-import { requestPasswordReset, resendConfirmation, signIn, signUp, updatePassword } from "@/services/auth-service";
+import { requestPasswordReset, resendConfirmation, signIn, signInWithGoogle, signUp, updatePassword } from "@/services/auth-service";
 import { AuthCard, Field, FormMessage, primaryButton } from "@/components/ui/form";
 
 type Errors = Record<string, string>;
 const linkClass = "font-medium text-brand-600 hover:text-brand-700 hover:underline";
+
+function GoogleButton({ next }: { next: string | null }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function start() {
+    setBusy(true);
+    setError(null);
+    const result = await signInWithGoogle(next);
+    if (!result.ok) {
+      setError(result.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 space-y-3">
+      <p className="text-center text-xs text-slate-500">hoặc</p>
+      {error && <FormMessage kind="error">{error}</FormMessage>}
+      <button type="button" onClick={start} disabled={busy} className="w-full rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-neutral-50 disabled:opacity-60">
+        {busy ? "Đang chuyển đến Google..." : "Tiếp tục với Google"}
+      </button>
+    </div>
+  );
+}
 
 export function LoginForm() {
   const router = useRouter();
@@ -22,6 +47,13 @@ export function LoginForm() {
   const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { user } = useAuth();
+  const oauthFailed = Boolean(params?.get("error"));
+
+  // Đã đăng nhập (vừa quay về từ Google hoặc từ liên kết xác nhận): đi tiếp luôn.
+  useEffect(() => {
+    if (user) router.replace(next ?? "/");
+  }, [user, next, router]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -53,6 +85,7 @@ export function LoginForm() {
     <AuthCard title="Đăng nhập">
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {verified && !message && <FormMessage kind="success">Email đã được xác nhận. Bạn có thể đăng nhập.</FormMessage>}
+        {oauthFailed && !message && <FormMessage kind="error">Đăng nhập không thành công hoặc liên kết đã hết hạn, vui lòng thử lại.</FormMessage>}
         {message && <FormMessage kind="error">{message}</FormMessage>}
         {unconfirmedEmail && (
           <button type="button" onClick={resend} disabled={resent} className={`${linkClass} text-sm disabled:text-slate-400 disabled:no-underline`}>
@@ -65,6 +98,7 @@ export function LoginForm() {
           {busy ? "Đang đăng nhập..." : "Đăng nhập"}
         </button>
       </form>
+      <GoogleButton next={next} />
       <p className="mt-5 text-sm text-slate-600">
         <Link href="/forgot-password/" className={linkClass}>Quên mật khẩu?</Link>
         {" · "}
@@ -137,6 +171,7 @@ export function RegisterForm() {
           {busy ? "Đang tạo tài khoản..." : "Đăng ký"}
         </button>
       </form>
+      <GoogleButton next={next} />
       <p className="mt-5 text-sm text-slate-600">
         Đã có tài khoản? <Link href={loginHref} className={linkClass}>Đăng nhập</Link>
       </p>

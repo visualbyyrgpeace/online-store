@@ -67,6 +67,22 @@ export async function signIn(identifier: string, password: string): Promise<Resu
   return { ok: true };
 }
 
+/** Chuyển sang trang đăng nhập của Google, xong quay lại /login/ để đi tiếp tới `next`. */
+export async function signInWithGoogle(next: string | null): Promise<Result> {
+  const { error } = await createClient().auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: absoluteUrl(next ? `/login/?next=${encodeURIComponent(next)}` : "/login/"),
+      queryParams: { prompt: "select_account" },
+    },
+  });
+  if (error) {
+    console.error(error);
+    return { ok: false, message: GENERIC };
+  }
+  return { ok: true };
+}
+
 export async function signOut(): Promise<void> {
   const { error } = await createClient().auth.signOut();
   if (error) console.error(error);
