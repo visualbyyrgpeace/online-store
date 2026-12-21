@@ -57,10 +57,6 @@ export function Header() {
           <Link href="/products/" className="rounded-lg px-2 py-2 text-slate-700 transition hover:bg-slate-100 max-[359px]:hidden sm:px-3.5">
             Tài nguyên
           </Link>
-          <Link href="/fish/" aria-label="Nuôi cá" className="flex items-center gap-2 rounded-lg px-2 py-2 text-slate-700 transition hover:bg-slate-100 sm:px-3.5">
-            <span aria-hidden>🐟</span>
-            <span className="hidden sm:inline">Nuôi cá</span>
-          </Link>
           <details ref={menuRef} className="group sm:relative">
             <summary className="flex cursor-pointer list-none items-center gap-1 rounded-lg px-2 py-2 sm:gap-1.5 sm:px-3.5 text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 [&::-webkit-details-marker]:hidden">
               Tiện ích

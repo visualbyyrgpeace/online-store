@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Byline } from "@/components/byline";
-import { FishTank } from "@/components/fish-tank";
 import { HeroShowcase } from "@/components/home/hero-showcase";
 import { ProductsView } from "@/components/products-view";
 import { SearchBox } from "@/components/search-box";
@@ -18,11 +17,6 @@ export const metadata: Metadata = {
 export default function HomePage() {
   return (
     <>
-      {/* Bể cá trước hiên */}
-      <div className="mb-6">
-        <FishTank />
-      </div>
-
       {/* Hero */}
       <section className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white">
         <div className="bg-grid pointer-events-none absolute inset-0" aria-hidden />
