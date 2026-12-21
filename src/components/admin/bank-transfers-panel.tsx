@@ -26,7 +26,7 @@ export function BankTransfersPanel() {
       {state.status === "success" && state.data.length === 0 && <p className="text-sm text-slate-500">Chưa có giao dịch nào.</p>}
       {state.status === "success" && state.data.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <table className="w-full min-w-[640px] text-left text-sm">
+          <table className="stack-table w-full min-w-[640px] text-left text-sm">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
                 <th className="p-3 font-medium">Thời gian</th>
@@ -38,10 +38,10 @@ export function BankTransfersPanel() {
             <tbody className="divide-y divide-slate-200">
               {state.data.map((t) => (
                 <tr key={t.id}>
-                  <td className="whitespace-nowrap p-3">{formatDateTime(t.created_at)}</td>
-                  <td className="whitespace-nowrap p-3">{formatVnd(t.amount)}</td>
-                  <td className="max-w-xs truncate p-3 text-slate-600">{t.content ?? "—"}</td>
-                  <td className={`p-3 ${t.result === "paid" ? "font-medium" : "text-slate-500"}`}>{resultLabel[t.result] ?? t.result}</td>
+                  <td data-label="Thời gian" className="whitespace-nowrap p-3">{formatDateTime(t.created_at)}</td>
+                  <td data-label="Số tiền" className="whitespace-nowrap p-3">{formatVnd(t.amount)}</td>
+                  <td data-label="Nội dung" className="max-w-xs truncate p-3 text-slate-600">{t.content ?? "—"}</td>
+                  <td data-label="Kết quả" className={`p-3 ${t.result === "paid" ? "font-medium" : "text-slate-500"}`}>{resultLabel[t.result] ?? t.result}</td>
                 </tr>
               ))}
             </tbody>

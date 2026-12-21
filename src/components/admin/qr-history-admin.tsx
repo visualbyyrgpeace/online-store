@@ -49,7 +49,7 @@ export function QrHistoryAdmin() {
             <span>Trang {page}/{totalPages}</span>
           </div>
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-            <table className="w-full min-w-[680px] text-left text-sm">
+            <table className="stack-table w-full min-w-[680px] text-left text-sm">
               <thead className="bg-slate-50 text-slate-500">
                 <tr>
                   <th className="whitespace-nowrap p-3 font-medium">Thời điểm</th>
@@ -61,9 +61,9 @@ export function QrHistoryAdmin() {
               <tbody className="divide-y divide-slate-200">
                 {state.data.items.map((item) => (
                   <tr key={item.id}>
-                    <td className="whitespace-nowrap p-3">{formatDateTime(item.created_at)}</td>
-                    <td className="whitespace-nowrap p-3 font-medium text-slate-900">{item.member_name}</td>
-                    <td className="max-w-xl whitespace-pre-wrap break-all p-3 leading-6 text-slate-600">{item.content}</td>
+                    <td data-label="Thời điểm" className="whitespace-nowrap p-3">{formatDateTime(item.created_at)}</td>
+                    <td data-label="Thành viên" className="whitespace-nowrap p-3 font-medium text-slate-900">{item.member_name}</td>
+                    <td data-label="Nội dung" className="max-w-xl whitespace-pre-wrap break-all p-3 leading-6 text-slate-600">{item.content}</td>
                     <td className="whitespace-nowrap p-3 text-right">
                       <button type="button" disabled={deletingId === item.id} onClick={() => void remove(item.id)} className="text-red-600 underline disabled:opacity-50">
                         {deletingId === item.id ? "Đang xóa…" : "Xóa"}

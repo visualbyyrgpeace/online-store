@@ -34,6 +34,6 @@ export function SlidingTrack({
 }
 
 export const tabCls = (on: boolean) =>
-  `relative z-10 flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 ${
+  `relative z-10 flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold max-sm:px-2 max-sm:text-[13px] max-sm:leading-tight transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 ${
     on ? "text-white" : "text-slate-600 hover:text-slate-950"
   }`;

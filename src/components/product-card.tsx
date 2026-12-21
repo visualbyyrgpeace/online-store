@@ -67,13 +67,13 @@ export function ProductCard({ product }: { product: ProductListItem }) {
       <Link href={href} className="block" aria-label={product.name}>
         <div className="relative overflow-hidden">
           <ProductImage src={image?.small} fallback={image?.src} alt={product.name} className="transition duration-300 group-hover:scale-105" />
-          <span className="absolute left-3 top-3">
+          <span className="absolute left-2 top-2 sm:left-3 sm:top-3">
             <PriceBadge price={product.price} />
           </span>
         </div>
       </Link>
-      <div className="flex flex-1 flex-col p-4">
-        <h3 className="truncate text-[15px] font-semibold">
+      <div className="flex flex-1 flex-col p-3 sm:p-4">
+        <h3 className="text-[15px] font-semibold max-sm:line-clamp-2 max-sm:min-h-10 max-sm:text-sm max-sm:leading-5 sm:truncate">
           <Link href={href} className="hover:text-brand-700">
             {product.name}
           </Link>

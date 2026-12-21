@@ -66,7 +66,7 @@ export function CustomersAdmin() {
       {state.status === "success" && state.data.length === 0 && <EmptyState title="Chưa có tài khoản nào" />}
       {state.status === "success" && state.data.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <table className="w-full min-w-[820px] text-left text-sm">
+          <table className="stack-table w-full min-w-[820px] text-left text-sm">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
                 <th className="p-3 font-medium">Thành viên</th>
@@ -87,8 +87,8 @@ export function CustomersAdmin() {
                       <p className="font-medium">{c.full_name || "—"}</p>
                       <p className="text-slate-500">{c.email}</p>
                     </td>
-                    <td className="p-3">{c.phone ?? "—"}</td>
-                    <td className="p-3">
+                    <td data-label="Điện thoại" className="p-3">{c.phone ?? "—"}</td>
+                    <td data-label="Trạng thái" className="p-3">
                       {isAdmin ? (
                         <span className="font-medium">Quản trị</span>
                       ) : banned ? (
@@ -100,8 +100,8 @@ export function CustomersAdmin() {
                         <span className="text-slate-600">Hoạt động</span>
                       )}
                     </td>
-                    <td className="p-3">{c.download_count}</td>
-                    <td className="whitespace-nowrap p-3">{formatDateTime(c.created_at)}</td>
+                    <td data-label="Lượt tải" className="p-3">{c.download_count}</td>
+                    <td data-label="Ngày tạo" className="whitespace-nowrap p-3">{formatDateTime(c.created_at)}</td>
                     <td className="p-3">
                       <div className="flex flex-wrap gap-x-3 gap-y-1">
                         <Link href={`/admin/customers/detail/?id=${c.id}`} className={action}>Lịch sử tải</Link>

@@ -239,7 +239,7 @@ export function DaySheet({
         aria-modal="true"
         aria-label={formatDayLong(day)}
         tabIndex={-1}
-        className={`${closing ? "sheet-out" : "sheet-in"} flex max-h-[86vh] w-full flex-col overflow-hidden rounded-t-[28px] bg-slate-50 shadow-2xl outline-none sm:max-w-md sm:rounded-3xl`}
+        className={`${closing ? "sheet-out" : "sheet-in"} flex max-h-[86vh] w-full max-sm:max-h-[86dvh] flex-col overflow-hidden rounded-t-[28px] bg-slate-50 shadow-2xl outline-none sm:max-w-md sm:rounded-3xl`}
       >
         <div aria-hidden="true" className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-slate-300 sm:hidden" />
         <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-3 sm:pt-4">

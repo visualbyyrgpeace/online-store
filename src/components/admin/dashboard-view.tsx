@@ -27,7 +27,7 @@ export function DashboardView() {
           Thêm tài nguyên
         </Link>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {cards.map((c) => (
           <div key={c.label} className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <span className={`absolute inset-y-0 left-0 w-1 ${c.accent}`} aria-hidden />

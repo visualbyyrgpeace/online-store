@@ -45,7 +45,7 @@ export function DonateDialog({ open, productId, productName, price, onClose, onC
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4 max-sm:items-start"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -58,7 +58,7 @@ export function DonateDialog({ open, productId, productName, price, onClose, onC
 
 function Frame({ productName, onClose, children }: { productName: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="donate-title" className="relative w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl sm:p-8">
+    <div role="dialog" aria-modal="true" aria-labelledby="donate-title" className="relative w-full max-w-sm rounded-3xl max-sm:my-auto bg-white p-6 text-center shadow-2xl sm:p-8">
       <button type="button" onClick={onClose} aria-label="Đóng" className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-black">
         ×
       </button>

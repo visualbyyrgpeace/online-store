@@ -37,14 +37,14 @@ function RoleGate({ userId, children }: { userId: string; children: React.ReactN
 
   return (
     <div className="grid gap-8 md:grid-cols-[180px_1fr]">
-      <nav className="flex gap-2 overflow-x-auto md:flex-col" aria-label="Quản trị">
+      <nav className="flex min-w-0 flex-wrap gap-1.5 md:flex-col md:flex-nowrap md:gap-2" aria-label="Quản trị">
         {links.map(([href, label]) => {
           const active = href === "/admin/" ? pathname === "/admin/" || pathname === "/admin" : pathname.startsWith(href.slice(0, -1));
           return (
             <Link
               key={href}
               href={href}
-              className={`whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium transition ${active ? "bg-brand-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}
+              className={`whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium transition ${active ? "bg-brand-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 max-md:bg-slate-100"}`}
             >
               {label}
             </Link>

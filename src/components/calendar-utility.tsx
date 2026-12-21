@@ -124,7 +124,7 @@ export function CalendarUtility() {
             {mode === "year" ? "Cả năm" : MONTH_NAMES[view.m]} <span className="text-slate-400 transition group-hover:text-slate-900">{view.y}</span>
           </p>
         </button>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-sm:w-full max-sm:flex-wrap max-sm:whitespace-nowrap">
           <button type="button" onClick={() => go(-1)} aria-label={mode === "year" ? "Năm trước" : "Tháng trước"} className="grid h-10 w-10 place-items-center rounded-xl border border-slate-300 bg-white text-slate-700 transition hover:bg-slate-50 active:scale-95">
             <ChevronLeftIcon className="h-4 w-4" />
           </button>
@@ -132,7 +132,7 @@ export function CalendarUtility() {
             type="button"
             onClick={() => setView({ y: todayDate.getFullYear(), m: todayDate.getMonth() })}
             disabled={atToday}
-            className="h-10 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 active:scale-95 disabled:opacity-40"
+            className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition sm:px-4 hover:bg-slate-50 active:scale-95 disabled:opacity-40"
           >
             Hôm nay
           </button>
@@ -142,12 +142,12 @@ export function CalendarUtility() {
           <button
             type="button"
             onClick={() => setMode(mode === "year" ? "month" : "year")}
-            className="h-10 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 active:scale-95"
+            className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition sm:px-4 hover:bg-slate-50 active:scale-95"
           >
             {mode === "year" ? "Xem tháng" : "Cả năm"}
           </button>
           {isAdmin && (
-            <button type="button" onClick={() => setSelected(today)} className={`${primaryButton} h-10`}>
+            <button type="button" onClick={() => setSelected(today)} className={`${primaryButton} h-10 max-sm:ml-auto`}>
               <PlusIcon className="h-4 w-4" /> Thêm
             </button>
           )}

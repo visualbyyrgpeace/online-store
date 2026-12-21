@@ -53,7 +53,7 @@ export function Modal({ open, onClose, title, description, size = "md", children
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={`fade-up flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl outline-none sm:rounded-3xl ${
+        className={`fade-up flex max-h-[92vh] w-full max-sm:max-h-[92dvh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl outline-none sm:rounded-3xl ${
           size === "lg" ? "sm:max-w-3xl" : "sm:max-w-xl"
         }`}
       >
@@ -71,7 +71,7 @@ export function Modal({ open, onClose, title, description, size = "md", children
             <CloseIcon className="h-5 w-5" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-5 sm:px-7 sm:py-6">{children}</div>
+        <div className="overflow-y-auto overscroll-contain px-5 py-5 max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:px-7 sm:py-6">{children}</div>
       </div>
     </div>
   );

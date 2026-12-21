@@ -1130,7 +1130,7 @@ function Deck({ userId }: { userId: string }) {
           onClick={() => mark("h")}
           disabled={!cur}
           title="Chưa thuộc (↓)"
-          className={`${outlineBtn} h-12 flex-1 px-4`}
+          className={`${outlineBtn} h-12 flex-1 whitespace-nowrap px-2 sm:px-4`}
         >
           <CloseIcon />
           Chưa thuộc
@@ -1140,7 +1140,7 @@ function Deck({ userId }: { userId: string }) {
           onClick={() => mark("k")}
           disabled={!cur}
           title="Đã thuộc (↑)"
-          className={`${solidBtn} h-12 flex-1 px-4`}
+          className={`${solidBtn} h-12 flex-1 whitespace-nowrap px-2 sm:px-4`}
         >
           <CheckIcon />
           Đã thuộc

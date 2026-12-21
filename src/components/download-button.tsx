@@ -34,7 +34,7 @@ export function DownloadButton({
   const [link, setLink] = useState<string | null>(null);
   const [showDonate, setShowDonate] = useState(false);
   const paid = price > 0;
-  const base = `inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium transition ${large ? "py-3.5 text-base" : "py-2.5"}`;
+  const base = `inline-flex w-full items-center justify-center gap-2 rounded-xl px-2 text-sm sm:px-4 font-medium transition ${large ? "py-3.5 text-base" : "py-2.5"}`;
   const icon = large ? "h-5 w-5" : "h-4 w-4";
 
   function goLogin() {
@@ -71,7 +71,7 @@ export function DownloadButton({
     return (
       <button type="button" onClick={goLogin} className={`${base} border border-black bg-white text-black hover:bg-black hover:text-white`}>
         <LockIcon className={icon} />
-        Đăng nhập để tải
+        <span>Đăng nhập<span className={large ? "" : "max-sm:hidden"}> để tải</span></span>
       </button>
     );
   }
@@ -85,7 +85,14 @@ export function DownloadButton({
         className={`${base} bg-black text-white hover:bg-slate-700 disabled:opacity-60`}
       >
         {paid ? <HeartIcon className={icon} /> : <DownloadIcon className={icon} />}
-        {status === "loading" ? "Đang lấy liên kết..." : paid ? `Thanh toán · ${formatVnd(price)}` : "Tải xuống"}
+        {status === "loading" ? "Đang lấy liên kết..." : paid ? (
+          <span>
+            <span className={large ? "" : "max-sm:hidden"}>Thanh toán · </span>
+            {formatVnd(price)}
+          </span>
+        ) : (
+          "Tải xuống"
+        )}
       </button>
       {status === "error" && (
         <p role="alert" className="mt-1.5 text-center text-xs text-red-600">

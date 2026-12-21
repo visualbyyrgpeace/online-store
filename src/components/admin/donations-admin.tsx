@@ -47,7 +47,7 @@ export function DonationsAdmin() {
       {state.status === "success" && state.data.length === 0 && <EmptyState title="Chưa có xác nhận nào" />}
       {state.status === "success" && state.data.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <table className="w-full min-w-[640px] text-left text-sm">
+          <table className="stack-table w-full min-w-[640px] text-left text-sm">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
                 <th className="p-3 font-medium">Thời gian</th>
@@ -61,16 +61,16 @@ export function DonationsAdmin() {
             <tbody className="divide-y divide-slate-200">
               {state.data.map((d) => (
                 <tr key={d.id}>
-                  <td className="whitespace-nowrap p-3">{formatDateTime(d.created_at)}</td>
-                  <td className="p-3">
+                  <td data-label="Thời gian" className="whitespace-nowrap p-3">{formatDateTime(d.created_at)}</td>
+                  <td data-label="Thành viên" className="p-3">
                     <Link href={`/admin/customers/detail/?id=${d.user_id}`} className="font-medium hover:underline">
                       {d.full_name || d.email}
                     </Link>
                     <p className="text-slate-500">{d.email}</p>
                   </td>
-                  <td className="p-3">{d.product_name}</td>
-                  <td className="whitespace-nowrap p-3">{formatVnd(d.amount)}</td>
-                  <td className="whitespace-nowrap p-3">{d.source === "bank" ? "Tự động" : "Tự xác nhận"}</td>
+                  <td data-label="Tài nguyên" className="p-3">{d.product_name}</td>
+                  <td data-label="Số tiền" className="whitespace-nowrap p-3">{formatVnd(d.amount)}</td>
+                  <td data-label="Xác nhận" className="whitespace-nowrap p-3">{d.source === "bank" ? "Tự động" : "Tự xác nhận"}</td>
                   <td className="p-3 text-right">
                     <button
                       type="button"

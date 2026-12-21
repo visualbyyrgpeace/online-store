@@ -45,7 +45,7 @@ export function ProductsAdmin() {
       {state.status === "success" && state.data.items.length > 0 && (
         <>
           <div className="overflow-x-auto rounded-lg border border-neutral-200">
-            <table className="w-full min-w-[560px] text-left text-sm">
+            <table className="stack-table w-full min-w-[560px] text-left text-sm">
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr>
                   <th className="p-3 font-medium">Tài nguyên</th>
@@ -65,8 +65,8 @@ export function ProductsAdmin() {
                         <Link href={`/admin/products/edit/?id=${p.id}`} className="font-medium hover:underline">{p.name}</Link>
                       </div>
                     </td>
-                    <td className="p-3"><PriceBadge price={p.price} /></td>
-                    <td className="p-3">{statusLabel[p.status]}</td>
+                    <td data-label="Loại" className="p-3"><PriceBadge price={p.price} /></td>
+                    <td data-label="Trạng thái" className="p-3">{statusLabel[p.status]}</td>
                     <td className="p-3">
                       <div className="flex justify-end gap-3 whitespace-nowrap">
                         <Link href={`/admin/products/edit/?id=${p.id}`} className="underline">Sửa</Link>
