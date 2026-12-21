@@ -259,3 +259,10 @@ body {
 @media (max-width: 639px) and (pointer: coarse) {
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea { font-size: 16px; }
 }
+
+/* Bể cá */
+.fish-swim { animation: fish-swim var(--swim, 9s) ease-in-out infinite alternate; }
+.fish-face { animation: fish-face calc(var(--swim, 9s) * 2) steps(1) infinite; }
+@keyframes fish-swim { from { left: 4%; } to { left: calc(96% - 5rem); } }
+@keyframes fish-face { 0% { transform: scaleX(1); } 50% { transform: scaleX(-1); } }
+@media (prefers-reduced-motion: reduce) { .fish-swim, .fish-face { animation: none; } .fish-swim { left: 40%; } }

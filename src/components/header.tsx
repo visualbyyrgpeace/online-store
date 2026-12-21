@@ -7,7 +7,6 @@ import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@/hooks/use-query";
 import { isCalendarAdmin } from "@/services/calendar-service";
 import { Byline } from "@/components/byline";
-import { ChatIcon } from "@/components/forum/forum-icons";
 import { BookIcon, CalendarDaysIcon, ClipboardIcon, CubeIcon, FilmIcon, FolderIcon, FontIcon, FrameIcon, PromptIcon, PushPinIcon, QrIcon } from "@/components/utilities/tool-icons";
 import { SITE_NAME } from "@/lib/site-config";
 
@@ -58,13 +57,9 @@ export function Header() {
           <Link href="/products/" className="rounded-lg px-2 py-2 text-slate-700 transition hover:bg-slate-100 max-[359px]:hidden sm:px-3.5">
             Tài nguyên
           </Link>
-          <Link
-            href="/forum/"
-            aria-label="Giangho Forum"
-            className="flex items-center gap-2 rounded-lg px-2 py-2 text-slate-700 sm:px-3.5 transition hover:bg-slate-100"
-          >
-            <ChatIcon className="h-[18px] w-[18px]" />
-            <span className="hidden sm:inline">Giangho Forum</span>
+          <Link href="/fish/" aria-label="Nuôi cá" className="flex items-center gap-2 rounded-lg px-2 py-2 text-slate-700 transition hover:bg-slate-100 sm:px-3.5">
+            <span aria-hidden>🐟</span>
+            <span className="hidden sm:inline">Nuôi cá</span>
           </Link>
           <details ref={menuRef} className="group sm:relative">
             <summary className="flex cursor-pointer list-none items-center gap-1 rounded-lg px-2 py-2 sm:gap-1.5 sm:px-3.5 text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 [&::-webkit-details-marker]:hidden">
