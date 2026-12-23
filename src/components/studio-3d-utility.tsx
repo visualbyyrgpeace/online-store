@@ -97,6 +97,7 @@ import { NavTools } from "@/components/studio-3d-nav";
 import { LabelOutline } from "@/components/studio-3d-label-outline";
 import { LensRuler } from "@/components/studio-3d-lens-ruler";
 import { useAuth } from "@/hooks/use-auth";
+import { recordStudioExport, type StudioExportMethod } from "@/services/studio-export-service";
 import { cleanUvSvg, fetchUvAspect } from "@/lib/studio-uv-svg";
 import {
   deleteStudioPreset,
@@ -2842,6 +2843,11 @@ export function Studio3DUtility() {
 
   /* ----- xuất ảnh ----- */
 
+  const logExport = (method: StudioExportMethod) => {
+    const model = adminModelRef.current?.id === modelId ? adminModelRef.current : STUDIO_MODELS.find((m) => m.id === modelId);
+    void recordStudioExport({ modelName: model?.name ?? modelId, method, size: exportSize, transparent: exportTransparent || bgTransparent });
+  };
+
   const doExport = async (mode: "save" | "copy") => {
     const v = viewerRef.current;
     const host = hostRef.current;
@@ -2859,6 +2865,7 @@ export function Studio3DUtility() {
       const blob = await renderToBlob(v, host, exportSize, exportTransparent || bgTransparent, col, !bgTransparent, exportSamples, side);
       if (mode === "copy") {
         await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        logExport("copy");
         say("Đã sao chép ảnh vào bộ nhớ tạm.");
       } else {
         const url = URL.createObjectURL(blob);
@@ -2869,6 +2876,7 @@ export function Studio3DUtility() {
         a.click();
         a.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        logExport("download");
         say("Đã tạo ảnh PNG.");
       }
     } catch (e) {
@@ -3332,7 +3340,11 @@ export function Studio3DUtility() {
             className="h-full w-full object-contain data-[ready]:cursor-grab data-[ready]:active:cursor-grabbing"
             onPointerEnter={() => pauseSpin(true)}
             onPointerLeave={() => pauseSpin(false)}
-            onDragEnd={() => pauseSpin(false)}
+            onDragEnd={(e) => {
+              pauseSpin(false);
+              // "none" = kéo rồi bỏ, ảnh không được thả đi đâu cả.
+              if (e.dataTransfer.dropEffect !== "none") logExport("drag");
+            }}
             onDragStart={onPreviewDrag}
           />
         </div>

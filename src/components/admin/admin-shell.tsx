@@ -15,6 +15,7 @@ const links = [
   ["/admin/donations/", PAID_LABEL],
   ["/admin/qr-history/", "Lịch sử mã QR"],
   ["/admin/gif-history/", "Lịch sử GIF"],
+  ["/admin/studio-history/", "Lịch sử ảnh 3D"],
   ["/admin/customers/", "Thành viên"],
 ] as const;
 // Orders (/admin/orders/) and settings (/admin/settings/) still exist for when paid sales are switched on.
