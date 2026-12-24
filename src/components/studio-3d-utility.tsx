@@ -89,8 +89,9 @@ import {
   type TuneKind,
   type TuneParams,
 } from "@/lib/studio-3d-materials";
-import { DEFAULT_HDRI, STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
+import { DEFAULT_HDRI, STUDIO_BOOTHS, STUDIO_MODELS, type StudioModel } from "@/lib/studio-3d-catalog";
 import { GlbError, bakeMaterials, convertKinds, guessKinds, makeZip, packGlb, parseGlb, prepareImport, type GltfJson, type LiveMat, type MatKind, type ZipFile } from "@/lib/studio-3d-glb";
+import { BoothStudio } from "@/components/studio-3d-booth";
 import { PresetLibrary } from "@/components/studio-3d-presets";
 import { AxisGizmo, type AxisDir } from "@/components/studio-3d-gizmo";
 import { NavTools } from "@/components/studio-3d-nav";
@@ -1511,6 +1512,21 @@ export function Studio3DUtility() {
   const activeMatRef = useRef<number | null>(null); // vật liệu đang chỉnh ở bảng Vật liệu (đọc được trong hàm async)
   const plainKeepRef = useRef<Map<number, PlainValues>>(new Map()); // chỉnh tay vật liệu thường, giữ khi nạp lại cùng mẫu
 
+  // Gian hàng 3D: chế độ riêng, đã mở thì giữ nguyên để quay lại không mất nhãn đã dán
+  const [booth, setBooth] = useState<{ open: boolean; id: string | null } | null>(null);
+  const boothOpen = booth?.open ?? false;
+  const boothOpenRef = useRef(false);
+  useEffect(() => {
+    boothOpenRef.current = boothOpen;
+    const r = viewerRef.current?.renderer;
+    if (!boothOpen || !r) return;
+    const draw = r.render;
+    r.render = () => {}; // tạm ngừng vẽ khung chai khi đang ở gian hàng
+    return () => {
+      r.render = draw;
+    };
+  }, [boothOpen]);
+
   const [modelId, setModelId] = useState<string>(STUDIO_MODELS[0]?.id ?? "");
   const [phase, setPhase] = useState<Phase>("loading");
   const [progress, setProgress] = useState(0); // phần trăm đã tải (0..100), chỉ dùng khi phase = "loading"
@@ -2832,7 +2848,7 @@ export function Studio3DUtility() {
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const k = e.key.toLowerCase();
-      if (!(e.ctrlKey || e.metaKey) || (k !== "z" && k !== "y")) return;
+      if (boothOpenRef.current || !(e.ctrlKey || e.metaKey) || (k !== "z" && k !== "y")) return;
       if ((e.target as HTMLElement | null)?.closest("input[type=text], input[type=number], textarea")) return;
       e.preventDefault();
       stepRef.current(k === "y" || e.shiftKey ? 1 : -1);
@@ -2928,7 +2944,7 @@ export function Studio3DUtility() {
       const v = viewerRef.current;
       const host = hostRef.current;
       const col = bgColorRef.current;
-      if (previewBusy.current || !v || !host || !col || phase !== "ready" || exporting !== null || labelDialog || document.hidden) return;
+      if (boothOpenRef.current || previewBusy.current || !v || !host || !col || phase !== "ready" || exporting !== null || labelDialog || document.hidden) return;
       const imgs = [...document.querySelectorAll<HTMLImageElement>("img[data-export-preview]")].filter((c) => c.offsetParent !== null);
       if (!imgs.length) return;
       const pose = JSON.stringify([readPose(v), host.clientWidth, host.clientHeight]);
@@ -3649,6 +3665,13 @@ export function Studio3DUtility() {
               </ul>
                 </BPanel>
               ))}
+              <BPanel title="Gian hàng 3D" nested>
+                {[{ id: null, name: "Mở không gian gian hàng" }, ...STUDIO_BOOTHS].map((b) => (
+                  <button key={b.id ?? "open"} type="button" onClick={() => setBooth((cur) => ({ open: true, id: cur?.id ?? b.id }))} className="flex w-full items-center rounded-[5px] px-2 py-1.5 text-left text-[12px] text-slate-800 transition hover:bg-slate-100">
+                    {b.name}
+                  </button>
+                ))}
+              </BPanel>
             </BPanel>
           )}
 
@@ -4006,6 +4029,8 @@ export function Studio3DUtility() {
           </div>
         </div>
       )}
+
+      {booth && <BoothStudio active={booth.open} initialId={booth.id} onExit={() => setBooth({ ...booth, open: false })} />}
 
       <style>{`@keyframes studio-slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}`}</style>
     </div>

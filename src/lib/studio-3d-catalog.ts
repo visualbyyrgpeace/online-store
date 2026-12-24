@@ -137,3 +137,11 @@ export const STUDIO_BRAND = {
   title: "3D Studio",
   tagline: "Chọn chai, đổi màu, thay nhãn rồi tải ảnh PNG.",
 };
+
+/**
+ * GIAN HÀNG 3D có sẵn trên web (không bắt buộc; người dùng vẫn mở được tệp .glb từ máy).
+ * Thêm gian hàng: chép tệp vào public/3d-studio/booths/<id>.glb rồi thêm một dòng, ví dụ:
+ *   { id: "gian-hang-03", name: "Gian hàng 03", glb: `${BASE}/3d-studio/booths/gian-hang-03.glb` },
+ * Vật thể có tên kết thúc bằng "label" (Tu3-label, Tu4-label...) sẽ bấm được để thay nhãn.
+ */
+export const STUDIO_BOOTHS: { id: string; name: string; glb: string }[] = [];
